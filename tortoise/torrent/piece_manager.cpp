@@ -20,7 +20,7 @@ const std::string log_tag = "PieceManager";
 namespace tortoise {
 PieceManager::PieceManager(std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &save_path)
     : metainfo_(std::move(metainfo)), pieces_done_(0), pieces_requested_(0), endgame_mode_(false), next_handle_(1),
-      bitfield_(metainfo_->pieces.size()), piece_writer_(metainfo_, save_path) {
+      bitfield_(metainfo_->pieces.size()), piece_writer_(metainfo_, save_path, bitfield_) {
   std::size_t total_length = 0;
   for (const auto &file : metainfo_->files)
     total_length += file.length;
@@ -60,8 +60,9 @@ bool PieceManager::HaveInterestingPiece(Handle peer) {
   (void)peer;
   return true; // TODO
 }
+bool PieceManager::HavePiece(std::uint32_t piece_index) const { return bitfield_.HasPiece(piece_index); }
 
-const Bitfield &PieceManager::GetBitfield() const { return bitfield_; }
+ByteVector PieceManager::GetBitfield() const { return bitfield_.AsBytes(); }
 
 PieceManager::Handle PieceManager::RegisterPeer() {
   Handle peer;
@@ -71,7 +72,7 @@ PieceManager::Handle PieceManager::RegisterPeer() {
   } else
     peer = next_handle_++;
 
-  const auto [it, inserted] = peers_.insert({peer, PeerData{Bitfield(pieces_.size()), {}}});
+  const auto [it, inserted] = peers_.emplace(peer, pieces_.size());
   (void)inserted;
   (void)it;
   assert(inserted); // We should not have the peer already
@@ -102,11 +103,18 @@ void PieceManager::SetPeerHave(Handle peer, std::uint32_t piece) {
   random_piece = piece;
 }
 
-void PieceManager::SetPeerBitfield(Handle peer, Bitfield bitfield) {
+void PieceManager::SetPeerBitfield(Handle peer, ByteVector bitfield) {
   auto it = peers_.find(peer);
-  if (it == peers_.end())
+  if (it == peers_.end()) {
+    LOG_WARN(log_tag, std::format("Peer {} not registered", peer));
     return;
-  it->second.bitfield = std::move(bitfield);
+  }
+  if (bitfield.size() != bitfield_.SizeInBytes()) {
+    LOG_WARN(log_tag, std::format("Peer {} sent invalid bitfield size", peer));
+    return;
+  }
+
+  it->second.bitfield.FromBytes(std::move(bitfield));
 
   for (const auto &piece : pieces_) {
     if (it->second.bitfield.HasPiece(piece.index))

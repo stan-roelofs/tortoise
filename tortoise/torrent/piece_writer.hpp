@@ -12,6 +12,7 @@
 #include <tortoise/metainfo.hpp>
 
 #include "../util/util.hpp"
+#include "bitfield.hpp"
 
 namespace tortoise {
 class PieceWriter final {
@@ -27,8 +28,9 @@ public:
    * \brief Creates a new PieceWriter.
    * \param metainfo The metainfo of the torrent.
    * \param output_path The path to the output directory.
+   * \param bitfield The bitfield representing the availability of pieces.
    */
-  PieceWriter(std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &output_path);
+  PieceWriter(std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &output_path, Bitfield &bitfield);
   ~PieceWriter();
 
   /*! \brief Writes a piece that was downloaded from a peer to the filesystem.
@@ -48,12 +50,11 @@ private:
 
   void SetState(State state);
   void State_Prepare(const std::stop_token &stop_token);
-
   void State_Write(const std::stop_token &stop_token);
 
   const std::shared_ptr<const Metainfo> metainfo_;
   const std::filesystem::path output_path_;
-
+  Bitfield &bitfield_;
   mutable std::mutex state_mutex_;
   State state_;
 
@@ -80,7 +81,6 @@ private:
   };
   std::vector<std::ofstream> filestreams_;
   std::vector<std::vector<FilePiece>> piece_to_file_;
-  std::size_t pieces_done_;
 
   std::jthread thread_;
 };

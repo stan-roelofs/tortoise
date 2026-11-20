@@ -73,7 +73,7 @@ PeerStatus Peer::Process() {
   if (connection_status_ != status) {
     if (status == PeerConnection::Status::Connected) {
       assert(connection_status_ == PeerConnection::Status::Connecting || connection_status_ == PeerConnection::Status::Handshaking);
-      connection_.SendBitfield(piece_manager_.GetBitfield().AsBytes());
+      connection_.SendBitfield(piece_manager_.GetBitfield());
     }
     status_ = ConnectionStatusToPeerStatus(status);
     connection_status_ = status;
@@ -126,7 +126,7 @@ void Peer::MakeRequests() {
     const auto block = request_queue_.front();
     request_queue_.pop();
 
-    if (piece_manager_.GetBitfield().HasPiece(block.piece_index))
+    if (piece_manager_.HavePiece(block.piece_index))
       continue;
 
     requested_blocks_.insert(block);
@@ -177,10 +177,7 @@ void Peer::OnMessageHave(std::uint32_t piece_index) {
 void Peer::OnMessageBitfield(ByteVector bitfield) {
   LOG_INFO(log_tag, std::format("Peer {} sent bitfield", peer_info_.ToString()));
 
-  Bitfield peer_bitfield(metainfo_->pieces.size());
-  peer_bitfield.FromBytes(std::move(bitfield));
-
-  piece_manager_.SetPeerBitfield(handle_, std::move(peer_bitfield));
+  piece_manager_.SetPeerBitfield(handle_, bitfield);
 }
 
 void Peer::OnMessageRequest(std::uint32_t index, std::uint32_t begin, std::uint32_t length) {

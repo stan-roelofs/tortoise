@@ -40,13 +40,14 @@ public:
 
   bool HaveInterestingPiece(Handle peer);
 
-  const Bitfield &GetBitfield() const;
+  bool HavePiece(std::uint32_t piece_index) const;
+  ByteVector GetBitfield() const;
 
   Handle RegisterPeer();
   void UnregisterPeer(Handle peer);
 
   void SetPeerHave(Handle peer, std::uint32_t piece);
-  void SetPeerBitfield(Handle peer, Bitfield bitfield);
+  void SetPeerBitfield(Handle peer, ByteVector bitfield);
   std::vector<Block> GetRequests(Handle peer);
   void ReceiveBlock(Handle peer, std::uint32_t piece_index, std::uint32_t offset, ByteVector block);
 
@@ -102,6 +103,7 @@ private:
     bool requested;
   };
   struct PeerData {
+    PeerData(std::size_t nr_pieces) : bitfield(nr_pieces) {}
     Bitfield bitfield;
     std::vector<uint32_t> piece_queue;
   };

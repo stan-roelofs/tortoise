@@ -13,8 +13,8 @@ const std::string log_tag = "PieceWriter";
 } // namespace
 
 namespace tortoise {
-PieceWriter::PieceWriter(std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &output_path)
-    : metainfo_(std::move(metainfo)), output_path_(std::move(output_path)), state_(State::Preparing), pieces_done_(0) {
+PieceWriter::PieceWriter(std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &output_path, Bitfield &bitfield)
+    : metainfo_(std::move(metainfo)), output_path_(std::move(output_path)), bitfield_(bitfield), state_(State::Preparing) {
   if (!metainfo_ || metainfo_->files.empty())
     throw InvalidArgumentException("Invalid metainfo");
 
@@ -159,12 +159,10 @@ void PieceWriter::State_Write(const std::stop_token &stop_token) {
         break;
     }
 
-    ++pieces_done_;
-
     lock.lock();
   }
 
-  if (pieces_done_ == piece_to_file_.size()) {
+  if (bitfield_.Complete()) {
     Flush();
     SetState(State::Done);
     Stop();
@@ -227,5 +225,7 @@ bool PieceWriter::PrepareFilePieces(const std::stop_token &stop_token, const std
 
   return !stop_token.stop_requested();
 }
-bool PieceWriter::ReadExistingFiles(const std::stop_token &) { return true; }
+bool PieceWriter::ReadExistingFiles(const std::stop_token &) {
+  return true; // TODO
+}
 } // namespace tortoise
