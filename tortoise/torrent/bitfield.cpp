@@ -47,6 +47,7 @@ ByteVector Bitfield::AsBytes() const {
   return bitfield_;
 }
 std::size_t Bitfield::SizeInBytes() const { return bitfield_.size(); }
+std::size_t Bitfield::Size() const { return nr_pieces_; }
 
 bool Bitfield::Complete() const {
   std::scoped_lock lock(mutex_);

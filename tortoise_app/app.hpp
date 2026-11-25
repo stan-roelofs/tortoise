@@ -31,7 +31,7 @@ private:
   void OnTorrentStatusChanged(const tortoise::event::TorrentStatusChanged &event);
   void OnTorrentError(const tortoise::event::TorrentError &event);
   void OnPeerStatusChanged(const tortoise::event::PeerStatusChanged &event);
-  void OnPieceDownloaded(const tortoise::event::PieceDownloaded &event);
+  void OnPieceAcquired(const tortoise::event::PieceAcquired &event);
 
   CommandLineArguments args_;
   std::unique_ptr<tortoise::Session> session_;

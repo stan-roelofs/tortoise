@@ -41,7 +41,7 @@ private:
   void MakeRequests();
 
   // Inherited via Listener
-  void OnPieceDownloaded(std::uint32_t piece_index) override;
+  void OnPieceAcquired(std::uint32_t piece_index) override;
 
   std::shared_ptr<const TorrentParameters> torrent_parameters_;
   std::shared_ptr<const Metainfo> metainfo_;

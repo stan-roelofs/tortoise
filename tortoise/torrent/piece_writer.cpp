@@ -1,20 +1,39 @@
 #include "piece_writer.hpp"
 
 #include <cassert>
+#include <cstring>
+#include <filesystem>
 #include <format>
-
+#include <functional>
+#include <ios>
+#include <iterator>
+#include <limits>
 #include <mutex>
+#include <set>
+
 #include <tortoise/exception.hpp>
 
+#include "../util/hash.hpp"
 #include "../util/log.hpp"
 
 namespace {
 const std::string log_tag = "PieceWriter";
+const std::ios::openmode mode = std::ios::in | std::ios::out | std::ios::binary;
+
+// std::size_t GetFileSize(std::fstream &stream) {
+//   stream.ignore(std::numeric_limits<std::streamsize>::max());
+//   const auto length = stream.gcount();
+//   stream.clear();
+//   stream.seekg(0, std::ios_base::beg);
+//   return length;
+// }
 } // namespace
 
 namespace tortoise {
-PieceWriter::PieceWriter(std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &output_path, Bitfield &bitfield)
-    : metainfo_(std::move(metainfo)), output_path_(std::move(output_path)), bitfield_(bitfield), state_(State::Preparing) {
+PieceWriter::PieceWriter(std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &output_path, Bitfield &bitfield,
+                         std::function<void(std::uint32_t)> piece_acquired_cb)
+    : on_piece_acquired_(piece_acquired_cb), metainfo_(std::move(metainfo)), output_path_(std::move(output_path)), bitfield_(bitfield),
+      state_(State::Preparing) {
   if (!metainfo_ || metainfo_->files.empty())
     throw InvalidArgumentException("Invalid metainfo");
 
@@ -31,12 +50,17 @@ PieceWriter::~PieceWriter() {
 }
 
 void PieceWriter::WritePiece(std::uint32_t piece_index, std::shared_ptr<const ByteVector> data) {
-  std::scoped_lock lock(pieces_mutex_);
-
-  if (!data || piece_index >= piece_to_file_.size())
+  if (!data || piece_index >= bitfield_.Size()) {
     throw InvalidArgumentException("Invalid piece index or data");
+  }
 
-  LOG_DEBUG(log_tag, std::format("Scheduled piece {} for writing", piece_index));
+  if (bitfield_.HasPiece(piece_index)) {
+    LOG_WARN(log_tag, std::format("Already have piece %u, not adding it to the queue", piece_index));
+    return;
+  }
+
+  LOG_DEBUG(log_tag, std::format("Scheduling piece {} for writing", piece_index));
+  std::scoped_lock lock(pieces_mutex_);
   pieces_queue_.emplace(piece_index, std::move(data));
   pieces_cv_.notify_one();
 }
@@ -77,9 +101,9 @@ void PieceWriter::Run(std::stop_token stop_token) {
   }
 }
 void PieceWriter::Flush() {
-  LOG_INFO(log_tag, std::format("Flushing {} files", filestreams_.size()));
-  for (auto &file : filestreams_)
-    file.flush();
+  LOG_INFO(log_tag, std::format("Flushing {} files", files_.size()));
+  for (auto &file : files_)
+    file->stream.flush();
 }
 void PieceWriter::Stop() {
   LOG_INFO(log_tag, "Stopping");
@@ -104,21 +128,20 @@ void PieceWriter::State_Prepare(const std::stop_token &stop_token) {
   LOG_INFO(log_tag, "Preparing files for writing");
   piece_to_file_.resize(metainfo_->pieces.size());
 
-  std::vector<std::shared_ptr<FileInfo>> filehandles;
-  if (!PrepareFileStreams(stop_token, filehandles)) {
+  if (!PrepareFileStreams(stop_token)) {
     LOG_ERROR(log_tag, "Preparing file streams failed or thread was stopped");
     SetState(State::Error);
     return;
   }
 
-  if (!PrepareFilePieces(stop_token, filehandles)) {
+  if (!PrepareFilePieces(stop_token)) {
     LOG_ERROR(log_tag, "Preparing file pieces failed or thread was stopped");
     SetState(State::Error);
     return;
   }
 
-  if (!ReadExistingFiles(stop_token)) {
-    LOG_ERROR(log_tag, "Reading existing files failed or thread was stopped");
+  if (!ReadExistingData(stop_token)) {
+    LOG_ERROR(log_tag, "Reading existing data failed or thread was stopped");
     SetState(State::Error);
     return;
   }
@@ -138,8 +161,8 @@ void PieceWriter::State_Write(const std::stop_token &stop_token) {
     std::size_t data_offset = 0;
     for (auto &filepiece : piece_to_file_.at(piece.index)) {
       LOG_INFO(log_tag,
-               std::format("Writing piece {} to file {} at offset {}", piece.index, filepiece.file->path.string(), filepiece.offset));
-      filepiece.file->stream->seekp(filepiece.offset);
+               std::format("Writing piece {} to file {} at offset {}", piece.index, filepiece.file->info.path.string(), filepiece.offset));
+      filepiece.file->stream.seekp(filepiece.offset);
 
       const std::size_t piece_size = piece.data->size();
       if (data_offset + filepiece.length > piece_size) {
@@ -148,8 +171,8 @@ void PieceWriter::State_Write(const std::stop_token &stop_token) {
       }
 
       // TODO: write in small chunks such that this doesn't block for too long...
-      if (!filepiece.file->stream->write((char *)piece.data->data() + data_offset, filepiece.length)) {
-        Error(std::format("Writing data to file {} failed", filepiece.file->path.string()));
+      if (!filepiece.file->stream.write((char *)piece.data->data() + data_offset, filepiece.length)) {
+        Error(std::format("Writing data to file {} failed", filepiece.file->info.path.string()));
         SetState(State::Error);
         return;
       }
@@ -168,10 +191,9 @@ void PieceWriter::State_Write(const std::stop_token &stop_token) {
     Stop();
   }
 }
-bool PieceWriter::PrepareFileStreams(const std::stop_token &stop_token, std::vector<std::shared_ptr<FileInfo>> &filehandles) {
-  filestreams_.reserve(metainfo_->files.size());
-
-  const std::ios::openmode mode = std::ios::in | std::ios::out | std::ios::binary;
+bool PieceWriter::PrepareFileStreams(const std::stop_token &stop_token) {
+  assert(files_.empty());
+  files_.reserve(metainfo_->files.size());
 
   // Prepare files/directories
   for (const auto &file : metainfo_->files) {
@@ -180,31 +202,21 @@ bool PieceWriter::PrepareFileStreams(const std::stop_token &stop_token, std::vec
       return false;
     }
 
-    std::shared_ptr<FileInfo> fi = std::make_shared<FileInfo>();
-    filestreams_.emplace_back(file.path, mode);
-    fi->stream = &filestreams_.back();
-    fi->path = file.path;
-    filehandles.push_back(fi);
-
-    if (!fi->stream->good()) {
-      Error(std::format("Creating file {} failed", file.path.string()));
-      return false;
-    }
-
+    files_.emplace_back(std::make_shared<FileInfo>(std::fstream(file.path, mode), file));
     if (stop_token.stop_requested())
       return false;
   }
   return true;
 }
 
-bool PieceWriter::PrepareFilePieces(const std::stop_token &stop_token, const std::vector<std::shared_ptr<FileInfo>> &filehandles) {
+bool PieceWriter::PrepareFilePieces(const std::stop_token &stop_token) {
   std::size_t current_file = 0;
   std::size_t current_file_size_left = metainfo_->files[current_file].length;
   for (std::size_t piece_index = 0; piece_index < metainfo_->pieces.size(); ++piece_index) {
     std::size_t piece_size_left = metainfo_->piece_length;
     do {
       FilePiece filepiece;
-      filepiece.file = filehandles.at(current_file);
+      filepiece.file = files_.at(current_file);
       filepiece.offset = metainfo_->files.at(current_file).length - current_file_size_left;
       filepiece.length = std::min(current_file_size_left, piece_size_left);
 
@@ -220,12 +232,67 @@ bool PieceWriter::PrepareFilePieces(const std::stop_token &stop_token, const std
         current_file_size_left = metainfo_->files.at(current_file).length;
       }
 
-    } while (piece_size_left > 0 && current_file != metainfo_->files.size() && !stop_token.stop_requested());
+      if (stop_token.stop_requested())
+        return false;
+
+    } while (piece_size_left > 0 && current_file != metainfo_->files.size());
   }
 
   return !stop_token.stop_requested();
 }
-bool PieceWriter::ReadExistingFiles(const std::stop_token &) {
-  return true; // TODO
+
+bool PieceWriter::ReadExistingData(const std::stop_token &stop_token) {
+  // TODO: this takes a lot of time, consider splitting the work over multiple threads
+
+  std::set<FileInfo *> files_to_create;
+
+  for (std::size_t piece_index = 0; piece_index < piece_to_file_.size(); ++piece_index) {
+    ByteVector piece_data(0);
+    piece_data.reserve(metainfo_->piece_length);
+    const auto &file_pieces = piece_to_file_.at(piece_index);
+    bool good = true;
+    for (const auto &file_piece : file_pieces) {
+      ByteVector temp(file_piece.length);
+      auto &stream = file_piece.file->stream;
+      stream.seekg(file_piece.offset);
+      stream.read(reinterpret_cast<char *>(temp.data()), temp.size());
+      if (!stream.good()) {
+        LOG_DEBUG(log_tag, std::format("Failed to read part of piece {}", piece_index));
+        stream.clear();
+        good = false;
+        files_to_create.insert(file_piece.file.get());
+        break;
+      }
+      piece_data.insert(piece_data.end(), std::make_move_iterator(temp.begin()), std::make_move_iterator(temp.end()));
+    }
+
+    if (!good)
+      continue;
+
+    const auto hash = hash::CreateSHA1(piece_data.data(), piece_data.size());
+    if (memcmp(hash.data(), metainfo_->pieces.at(piece_index).data(), hash.size()) != 0) {
+      LOG_WARN(log_tag, std::format("Reading piece {} failed due to hash mismatch", piece_index));
+      continue;
+    }
+
+    LOG_INFO(log_tag, std::format("Successfully read existing data for piece {} and validated hash", piece_index));
+    bitfield_.SetHavePiece(piece_index);
+    on_piece_acquired_(piece_index);
+  }
+
+  for (auto file : files_to_create) {
+    file->stream.open(file->info.path, mode | std::ios::trunc);
+    file->stream.seekp(file->info.length - 1, std::ios::beg);
+    file->stream.write("", 1);
+    file->stream.flush();
+
+    if (file->stream.bad()) {
+      Error(std::format("Creating file {} failed", file->info.path.string()));
+      return false;
+    }
+  }
+
+  return !stop_token.stop_requested();
 }
+
 } // namespace tortoise

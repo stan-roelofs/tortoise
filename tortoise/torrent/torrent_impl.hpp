@@ -37,7 +37,7 @@ public:
 
 private:
   void OnNewPeers(const std::vector<PeerInfo> &new_peers);
-  void OnPieceDownloaded(std::uint32_t piece_index) override;
+  void OnPieceAcquired(std::uint32_t piece_index) override;
   void OnTorrentDownloaded();
   void OnWriteError();
 

@@ -29,7 +29,7 @@ struct PeerStatusChanged {
   PeerStatus status;
 };
 
-struct PieceDownloaded {
+struct PieceAcquired {
   TorrentHandle handle;
   std::uint32_t piece_index;
 };
@@ -38,7 +38,7 @@ struct Callbacks {
   std::function<void(TorrentStatusChanged)> torrent_status_changed;
   std::function<void(TorrentError)> torrent_error;
   std::function<void(PeerStatusChanged)> peer_status_changed;
-  std::function<void(PieceDownloaded)> piece_downloaded;
+  std::function<void(PieceAcquired)> piece_acquired;
 };
 } // namespace event
 

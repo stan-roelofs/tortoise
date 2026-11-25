@@ -32,7 +32,7 @@ public:
 
   class Listener {
   public:
-    virtual void OnPieceDownloaded(std::uint32_t piece_index) = 0;
+    virtual void OnPieceAcquired(std::uint32_t piece_index) = 0;
   };
 
   PieceManager(std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &save_path);
@@ -111,7 +111,6 @@ private:
   const std::shared_ptr<const Metainfo> metainfo_;
 
   std::vector<Piece> pieces_;
-  std::size_t pieces_done_;
   std::size_t pieces_requested_;
   bool endgame_mode_;
   std::map<Handle, PeerData> peers_;

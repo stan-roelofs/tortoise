@@ -3,6 +3,7 @@
 #include <cassert>
 
 #include "../util/log.hpp"
+#include "tortoise/event.hpp"
 
 namespace {
 constexpr std::chrono::seconds PEER_REQUEST_INTERVAL = std::chrono::seconds(20);
@@ -155,7 +156,7 @@ void Torrent::OnNewPeers(const std::vector<PeerInfo> &new_peers) {
   }
 }
 
-void Torrent::OnPieceDownloaded(std::uint32_t piece_index) { event_queue_.Push(event::PieceDownloaded{weak_from_this(), piece_index}); }
+void Torrent::OnPieceAcquired(std::uint32_t piece_index) { event_queue_.Push(event::PieceAcquired(weak_from_this(), piece_index)); }
 
 void Torrent::OnWriteError() {
   event_queue_.Push(event::TorrentError{weak_from_this(), event::TorrentError::Code::FileError});

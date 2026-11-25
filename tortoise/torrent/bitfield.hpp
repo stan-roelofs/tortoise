@@ -16,6 +16,7 @@ public:
   void FromBytes(ByteVector bytes);
   ByteVector AsBytes() const;
   std::size_t SizeInBytes() const;
+  std::size_t Size() const;
   bool Complete() const;
 
 private:

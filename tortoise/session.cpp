@@ -4,6 +4,7 @@
 
 #include "event_queue.hpp"
 #include "torrent/torrent_impl.hpp"
+#include "tortoise/event.hpp"
 #include "tracker/manager.hpp"
 
 namespace tortoise {
@@ -15,7 +16,7 @@ public:
     event_queue_.Subscribe<event::eventtype>([this](const auto &event) { callbacks_.cb(event); });
 
     SUBSCRIBE_EVENT(peer_status_changed, PeerStatusChanged);
-    SUBSCRIBE_EVENT(piece_downloaded, PieceDownloaded);
+    SUBSCRIBE_EVENT(piece_acquired, PieceAcquired);
     SUBSCRIBE_EVENT(torrent_error, TorrentError);
     SUBSCRIBE_EVENT(torrent_status_changed, TorrentStatusChanged);
 

@@ -109,7 +109,7 @@ Application::Application(CommandLineArguments args) : args_(args), handle_({}) {
   event_callbacks.torrent_status_changed = std::bind(&Application::OnTorrentStatusChanged, this, std::placeholders::_1);
   event_callbacks.torrent_error = std::bind(&Application::OnTorrentError, this, std::placeholders::_1);
   event_callbacks.peer_status_changed = std::bind(&Application::OnPeerStatusChanged, this, std::placeholders::_1);
-  event_callbacks.piece_downloaded = std::bind(&Application::OnPieceDownloaded, this, std::placeholders::_1);
+  event_callbacks.piece_acquired = std::bind(&Application::OnPieceAcquired, this, std::placeholders::_1);
 
   session_ = std::make_unique<tortoise::Session>(event_callbacks);
 }
@@ -174,7 +174,7 @@ void Application::OnPeerStatusChanged(const tortoise::event::PeerStatusChanged &
   }
 }
 
-void Application::OnPieceDownloaded(const tortoise::event::PieceDownloaded &event) {
+void Application::OnPieceAcquired(const tortoise::event::PieceAcquired &event) {
   ++data_->pieces_downloaded;
   assert(!data_->have_pieces.at(event.piece_index));
   data_->have_pieces.at(event.piece_index) = true;

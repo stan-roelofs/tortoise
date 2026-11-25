@@ -134,7 +134,7 @@ void Peer::MakeRequests() {
   }
 }
 
-void Peer::OnPieceDownloaded(std::uint32_t piece_index) {
+void Peer::OnPieceAcquired(std::uint32_t piece_index) {
   if (connection_status_ != PeerConnection::Status::Connected)
     return;
   connection_.SendHave(piece_index);

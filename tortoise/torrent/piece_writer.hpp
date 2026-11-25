@@ -2,8 +2,10 @@
 #define TORTOISE_PIECE_WRITER_HPP
 
 #include <condition_variable>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <mutex>
 #include <queue>
 #include <stop_token>
@@ -30,7 +32,8 @@ public:
    * \param output_path The path to the output directory.
    * \param bitfield The bitfield representing the availability of pieces.
    */
-  PieceWriter(std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &output_path, Bitfield &bitfield);
+  PieceWriter(std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &output_path, Bitfield &bitfield,
+              std::function<void(std::uint32_t piece_index)> on_piece_acquired);
   ~PieceWriter();
 
   /*! \brief Writes a piece that was downloaded from a peer to the filesystem.
@@ -43,21 +46,6 @@ public:
   State GetState() const;
 
 private:
-  void Run(std::stop_token token);
-  void Error(const std::string &error);
-  void Flush();
-  void Stop();
-
-  void SetState(State state);
-  void State_Prepare(const std::stop_token &stop_token);
-  void State_Write(const std::stop_token &stop_token);
-
-  const std::shared_ptr<const Metainfo> metainfo_;
-  const std::filesystem::path output_path_;
-  Bitfield &bitfield_;
-  mutable std::mutex state_mutex_;
-  State state_;
-
   struct Piece {
     std::uint32_t index;
     std::shared_ptr<const ByteVector> data;
@@ -67,19 +55,39 @@ private:
   std::queue<Piece> pieces_queue_;
 
   struct FileInfo {
-    std::ofstream *stream;
-    std::filesystem::path path;
+    FileInfo(std::fstream &&s, Metainfo::File i) : stream(std::move(s)), info(i) {}
+    std::fstream stream;
+    Metainfo::File info;
   };
-  bool PrepareFileStreams(const std::stop_token &stop_token, std::vector<std::shared_ptr<FileInfo>> &filehandles);
-  bool PrepareFilePieces(const std::stop_token &stop_token, const std::vector<std::shared_ptr<FileInfo>> &filehandles);
-  bool ReadExistingFiles(const std::stop_token &stop_token);
 
   struct FilePiece {
     std::shared_ptr<FileInfo> file;
     std::size_t offset;
     std::size_t length;
   };
-  std::vector<std::ofstream> filestreams_;
+
+  void Run(std::stop_token token);
+  void Error(const std::string &error);
+  void Flush();
+  void Stop();
+
+  void SetState(State state);
+  void State_Prepare(const std::stop_token &stop_token);
+  void State_Write(const std::stop_token &stop_token);
+
+  bool PrepareFileStreams(const std::stop_token &stop_token);
+  bool PrepareFilePieces(const std::stop_token &stop_token);
+  bool ReadExistingData(const std::stop_token &stop_token);
+
+  std::function<void(std::uint32_t piece_index)> on_piece_acquired_;
+
+  const std::shared_ptr<const Metainfo> metainfo_;
+  const std::filesystem::path output_path_;
+  Bitfield &bitfield_;
+  mutable std::mutex state_mutex_;
+  State state_;
+
+  std::vector<std::shared_ptr<FileInfo>> files_;
   std::vector<std::vector<FilePiece>> piece_to_file_;
 
   std::jthread thread_;
