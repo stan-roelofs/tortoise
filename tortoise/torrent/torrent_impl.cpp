@@ -55,16 +55,16 @@ bool TorrentHandle::operator!=(const TorrentHandle &other) const { return !(*thi
 
 Torrent::Torrent(TorrentParameters parameters, Torrent::PeerInfoProvider &peer_info_provider, EventQueue &event_queue)
     : parameters_(std::make_shared<TorrentParameters>(parameters)), metainfo_(std::make_shared<Metainfo>(parameters.metainfo)),
-      event_queue_(event_queue), piece_manager_(metainfo_, parameters.save_path), peer_info_provider_(peer_info_provider),
+      event_queue_(event_queue), piece_manager_(message_queue_, metainfo_, parameters.save_path), peer_info_provider_(peer_info_provider),
       state_(TorrentState::Stopped) {
+
+  message_queue_.AddListener(this);
+
   peer_info_provider_.RegisterTorrent(*this, std::bind(&Torrent::OnNewPeers, this, std::placeholders::_1));
-  piece_manager_.AddListener(this);
 }
 
 Torrent::~Torrent() {
   RequestStop(true);
-
-  piece_manager_.RemoveListener(this);
 
   std::scoped_lock lock(peer_mutex_);
   peer_info_provider_.UnregisterTorrent(*this);
@@ -75,22 +75,18 @@ void Torrent::Run(std::stop_token token) {
 
   while (!token.stop_requested()) {
     switch (GetState()) {
-    case TorrentState::Preparing:
-      if (piece_manager_.FilesPrepared()) {
-        LOG_INFO("Torrent", "Torrent files prepared");
-        SetState(TorrentState::Downloading);
-      }
-      break;
-
     case TorrentState::Downloading:
     case TorrentState::Seeding:
       ProcessPeers();
       UpdateStatistics();
       break;
 
+    case TorrentState::Preparing:
     case TorrentState::Stopped:
       break;
     }
+
+    message_queue_.Process();
   }
 
   LOG_INFO("Torrent", "Torrent stopped");
@@ -143,6 +139,12 @@ TorrentState Torrent::GetState() const {
   return state_;
 }
 
+void Torrent::OnHavePiece(std::uint32_t piece_index) { event_queue_.Push(event::PieceAcquired{weak_from_this(), piece_index}); }
+void Torrent::OnFilesPrepared() {
+  if (GetState() == TorrentState::Preparing)
+    SetState(TorrentState::Downloading);
+}
+
 void Torrent::OnNewPeers(const std::vector<PeerInfo> &new_peers) {
   std::scoped_lock lock(peer_mutex_);
 
@@ -154,18 +156,6 @@ void Torrent::OnNewPeers(const std::vector<PeerInfo> &new_peers) {
       return;
     potential_peers_.push_back(peer_info);
   }
-}
-
-void Torrent::OnPieceAcquired(std::uint32_t piece_index) { event_queue_.Push(event::PieceAcquired(weak_from_this(), piece_index)); }
-
-void Torrent::OnWriteError() {
-  event_queue_.Push(event::TorrentError{weak_from_this(), event::TorrentError::Code::FileError});
-  RequestStop(false);
-}
-
-void Torrent::OnTorrentDownloaded() {
-  state_ = TorrentState::Seeding;
-  event_queue_.Push(event::TorrentStatusChanged{weak_from_this(), TorrentState::Seeding});
 }
 
 void Torrent::RequestPeers() {
@@ -205,7 +195,8 @@ void Torrent::ProcessPeers() {
     potential_peers_.pop_front();
 
     LOG_INFO("Torrent", std::format("Pending peer {}", peer_info.ToString()));
-    peers_.push_back({std::make_unique<Peer>(peer_info, parameters_, metainfo_, peer_id_, piece_manager_), PeerStatus::Connecting});
+    peers_.push_back(
+        {std::make_unique<Peer>(message_queue_, peer_info, parameters_, metainfo_, peer_id_, piece_manager_), PeerStatus::Connecting});
     event_queue_.Push(event::PeerStatusChanged{weak_from_this(), peer_info, PeerStatus::Connecting});
   }
 

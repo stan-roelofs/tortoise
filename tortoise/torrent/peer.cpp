@@ -25,9 +25,10 @@ tortoise::PeerStatus ConnectionStatusToPeerStatus(tortoise::PeerConnection::Stat
 } // namespace
 
 namespace tortoise {
-Peer::Peer(PeerInfo peer_info, std::shared_ptr<const TorrentParameters> torrent_parameters, std::shared_ptr<const Metainfo> metainfo,
-           PeerId peer_id, PieceManager &piece_manager)
-    : torrent_parameters_(std::move(torrent_parameters)), metainfo_(std::move(metainfo)), peer_info_(peer_info),
+Peer::Peer(MessageQueue &message_queue, PeerInfo peer_info, std::shared_ptr<const TorrentParameters> torrent_parameters,
+           std::shared_ptr<const Metainfo> metainfo, PeerId peer_id, PieceManager &piece_manager)
+    : message_queue_(message_queue), torrent_parameters_(std::move(torrent_parameters)), metainfo_(std::move(metainfo)),
+      peer_info_(peer_info),
       connection_(peer_info, torrent_parameters_, metainfo_, peer_id,
                   PeerConnection::MessageCallbacks(
                       std::bind(&Peer::OnMessageChoke, this), std::bind(&Peer::OnMessageUnchoke, this),
@@ -43,13 +44,13 @@ Peer::Peer(PeerInfo peer_info, std::shared_ptr<const TorrentParameters> torrent_
   if (!torrent_parameters_ || !metainfo_)
     throw InvalidArgumentException("Invalid pointer");
 
+  message_queue_.AddListener(this);
   handle_ = piece_manager_.RegisterPeer();
-  piece_manager_.AddListener(this);
 }
 
 Peer::~Peer() {
   piece_manager_.UnregisterPeer(handle_);
-  piece_manager_.RemoveListener(this);
+  message_queue_.RemoveListener(this);
 }
 
 const PeerInfo &Peer::GetPeerInfo() const { return peer_info_; }
@@ -134,15 +135,15 @@ void Peer::MakeRequests() {
   }
 }
 
-void Peer::OnPieceAcquired(std::uint32_t piece_index) {
+void Peer::OnHavePiece(std::uint32_t piece_index) {
   if (connection_status_ != PeerConnection::Status::Connected)
     return;
   connection_.SendHave(piece_index);
 
   for (auto it = requested_blocks_.begin(); it != requested_blocks_.end();) {
     if (it->piece_index == piece_index) {
-      it = requested_blocks_.erase(it);
       connection_.SendCancel(it->piece_index, it->offset, it->length);
+      it = requested_blocks_.erase(it);
     } else
       ++it;
   }

@@ -18,12 +18,9 @@ const std::string log_tag = "PieceManager";
 } // namespace
 
 namespace tortoise {
-PieceManager::PieceManager(std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &save_path)
-    : metainfo_(std::move(metainfo)), pieces_requested_(0), endgame_mode_(false), next_handle_(1), bitfield_(metainfo_->pieces.size()),
-      piece_writer_(metainfo_, save_path, bitfield_, [this](std::uint32_t piece_index) {
-        for (const auto &listener : listeners_)
-          listener->OnPieceAcquired(piece_index);
-      }) {
+PieceManager::PieceManager(MessageQueue &message_queue, std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &save_path)
+    : message_queue_(message_queue), metainfo_(std::move(metainfo)), pieces_requested_(0), endgame_mode_(false), next_handle_(1),
+      bitfield_(metainfo_->pieces.size()), piece_writer_(message_queue_, metainfo_, save_path, bitfield_) {
   std::size_t total_length = 0;
   for (const auto &file : metainfo_->files)
     total_length += file.length;
@@ -193,14 +190,7 @@ void PieceManager::ReceiveBlock(Handle, std::uint32_t piece_index, std::uint32_t
 
   LOG_INFO(log_tag, std::format("Piece {} downloaded", piece_index));
   piece_writer_.WritePiece(piece_index, piece_data);
-  for (const auto &listener : listeners_)
-    listener->OnPieceAcquired(piece_index);
+  message_queue_.Push(message::HavePiece{piece_index});
 }
-
-void PieceManager::AddListener(Listener *listener) { listeners_.insert(listener); }
-
-void PieceManager::RemoveListener(Listener *listener) { listeners_.erase(listener); }
-
-bool PieceManager::FilesPrepared() const { return piece_writer_.GetState() == PieceWriter::State::Writing; }
 
 } // namespace tortoise

@@ -10,11 +10,12 @@
 #include <tortoise/torrent.hpp>
 
 #include "../event_queue.hpp"
+#include "message_queue.hpp"
 #include "peer.hpp"
 #include "piece_manager.hpp"
 
 namespace tortoise {
-class Torrent : public std::enable_shared_from_this<Torrent>, public PieceManager::Listener {
+class Torrent : public std::enable_shared_from_this<Torrent>, MessageQueue::Listener {
 public:
   class PeerInfoProvider {
   public:
@@ -36,10 +37,11 @@ public:
   TorrentState GetState() const;
 
 private:
+  // Override from MessageQueue::Listener
+  void OnHavePiece(std::uint32_t piece_index) override;
+  void OnFilesPrepared() override;
+
   void OnNewPeers(const std::vector<PeerInfo> &new_peers);
-  void OnPieceAcquired(std::uint32_t piece_index) override;
-  void OnTorrentDownloaded();
-  void OnWriteError();
 
   void RequestPeers();
   void UpdateStatistics();
@@ -53,6 +55,7 @@ private:
   const PeerId peer_id_;
 
   EventQueue &event_queue_;
+  MessageQueue message_queue_;
   PieceManager piece_manager_;
 
   mutable std::recursive_mutex peer_mutex_;

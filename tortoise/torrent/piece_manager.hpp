@@ -11,6 +11,7 @@
 #include <tortoise/metainfo.hpp>
 
 #include "bitfield.hpp"
+#include "message_queue.hpp"
 #include "piece_writer.hpp"
 
 namespace tortoise {
@@ -30,12 +31,7 @@ public:
   using Handle = std::uint32_t;
   static constexpr Handle INVALID_HANDLE = 0;
 
-  class Listener {
-  public:
-    virtual void OnPieceAcquired(std::uint32_t piece_index) = 0;
-  };
-
-  PieceManager(std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &save_path);
+  PieceManager(MessageQueue &message_queue, std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &save_path);
   ~PieceManager();
 
   bool HaveInterestingPiece(Handle peer);
@@ -50,11 +46,6 @@ public:
   void SetPeerBitfield(Handle peer, ByteVector bitfield);
   std::vector<Block> GetRequests(Handle peer);
   void ReceiveBlock(Handle peer, std::uint32_t piece_index, std::uint32_t offset, ByteVector block);
-
-  void AddListener(Listener *listener);
-  void RemoveListener(Listener *listener);
-
-  bool FilesPrepared() const;
 
 private:
   struct BlockData {
@@ -108,14 +99,13 @@ private:
     std::vector<uint32_t> piece_queue;
   };
 
+  MessageQueue &message_queue_;
   const std::shared_ptr<const Metainfo> metainfo_;
 
   std::vector<Piece> pieces_;
   std::size_t pieces_requested_;
   bool endgame_mode_;
   std::map<Handle, PeerData> peers_;
-
-  std::set<Listener *> listeners_;
 
   std::queue<Handle> unused_handles_;
   Handle next_handle_;

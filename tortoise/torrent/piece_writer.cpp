@@ -4,10 +4,8 @@
 #include <cstring>
 #include <filesystem>
 #include <format>
-#include <functional>
 #include <ios>
 #include <iterator>
-#include <limits>
 #include <mutex>
 #include <set>
 
@@ -19,20 +17,12 @@
 namespace {
 const std::string log_tag = "PieceWriter";
 const std::ios::openmode mode = std::ios::in | std::ios::out | std::ios::binary;
-
-// std::size_t GetFileSize(std::fstream &stream) {
-//   stream.ignore(std::numeric_limits<std::streamsize>::max());
-//   const auto length = stream.gcount();
-//   stream.clear();
-//   stream.seekg(0, std::ios_base::beg);
-//   return length;
-// }
 } // namespace
 
 namespace tortoise {
-PieceWriter::PieceWriter(std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &output_path, Bitfield &bitfield,
-                         std::function<void(std::uint32_t)> piece_acquired_cb)
-    : on_piece_acquired_(piece_acquired_cb), metainfo_(std::move(metainfo)), output_path_(std::move(output_path)), bitfield_(bitfield),
+PieceWriter::PieceWriter(MessageQueue &message_queue, std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &output_path,
+                         Bitfield &bitfield)
+    : message_queue_(message_queue), metainfo_(std::move(metainfo)), output_path_(std::move(output_path)), bitfield_(bitfield),
       state_(State::Preparing) {
   if (!metainfo_ || metainfo_->files.empty())
     throw InvalidArgumentException("Invalid metainfo");
@@ -147,6 +137,7 @@ void PieceWriter::State_Prepare(const std::stop_token &stop_token) {
   }
 
   SetState(State::Writing);
+  message_queue_.Push(message::FilesPrepared{});
 }
 
 void PieceWriter::State_Write(const std::stop_token &stop_token) {
@@ -176,6 +167,7 @@ void PieceWriter::State_Write(const std::stop_token &stop_token) {
         SetState(State::Error);
         return;
       }
+      message_queue_.Push(message::PieceWritten{piece.index});
       data_offset += filepiece.length;
 
       if (stop_token.stop_requested())
@@ -277,7 +269,7 @@ bool PieceWriter::ReadExistingData(const std::stop_token &stop_token) {
 
     LOG_INFO(log_tag, std::format("Successfully read existing data for piece {} and validated hash", piece_index));
     bitfield_.SetHavePiece(piece_index);
-    on_piece_acquired_(piece_index);
+    message_queue_.Push(message::HavePiece{static_cast<uint32_t>(piece_index)});
   }
 
   for (auto file : files_to_create) {
