@@ -94,9 +94,9 @@ private:
     bool requested;
   };
   struct PeerData {
-    PeerData(std::size_t nr_pieces) : bitfield(nr_pieces) {}
+    PeerData(std::uint32_t nr_pieces) : bitfield(nr_pieces) {}
     Bitfield bitfield;
-    std::vector<uint32_t> piece_queue;
+    std::vector<std::uint32_t> piece_queue;
   };
 
   MessageQueue &message_queue_;

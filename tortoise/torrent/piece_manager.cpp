@@ -20,7 +20,7 @@ const std::string log_tag = "PieceManager";
 namespace tortoise {
 PieceManager::PieceManager(MessageQueue &message_queue, std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &save_path)
     : message_queue_(message_queue), metainfo_(std::move(metainfo)), pieces_requested_(0), endgame_mode_(false), next_handle_(1),
-      bitfield_(metainfo_->pieces.size()), piece_writer_(message_queue_, metainfo_, save_path, bitfield_) {
+      bitfield_(static_cast<std::uint32_t>(metainfo_->pieces.size())), piece_writer_(message_queue_, metainfo_, save_path, bitfield_) {
   std::size_t total_length = 0;
   for (const auto &file : metainfo_->files)
     total_length += file.length;
@@ -72,7 +72,7 @@ PieceManager::Handle PieceManager::RegisterPeer() {
   } else
     peer = next_handle_++;
 
-  const auto [it, inserted] = peers_.emplace(peer, pieces_.size());
+  const auto [it, inserted] = peers_.emplace(peer, static_cast<std::uint32_t>(pieces_.size()));
   (void)inserted;
   (void)it;
   assert(inserted); // We should not have the peer already

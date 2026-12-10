@@ -4,9 +4,9 @@
 #include <tortoise/exception.hpp>
 
 namespace tortoise {
-Bitfield::Bitfield(std::size_t nr_pieces) : nr_pieces_(nr_pieces), have_pieces_(0) { bitfield_.resize((nr_pieces + 7) / 8, 0); }
+Bitfield::Bitfield(std::uint32_t nr_pieces) : nr_pieces_(nr_pieces), have_pieces_(0) { bitfield_.resize((nr_pieces + 7) / 8, 0); }
 
-inline std::size_t GetByteIndex(std::uint32_t index) { return index / 8; }
+inline std::uint32_t GetByteIndex(std::uint32_t index) { return index / 8; }
 inline std::uint8_t GetBitMask(std::uint32_t index) { return 1 << (7 - (index % 8)); }
 
 bool Bitfield::HasPiece(std::uint32_t index) const {
@@ -36,7 +36,7 @@ void Bitfield::FromBytes(ByteVector bytes) {
   std::scoped_lock lock(mutex_);
   bitfield_ = std::move(bytes);
   have_pieces_ = 0;
-  for (std::size_t i = 0; i < nr_pieces_; ++i) {
+  for (std::uint32_t i = 0; i < nr_pieces_; ++i) {
     if ((bitfield_[GetByteIndex(i)] & GetBitMask(i)) != 0)
       ++have_pieces_;
   }
@@ -46,8 +46,8 @@ ByteVector Bitfield::AsBytes() const {
   std::scoped_lock lock(mutex_);
   return bitfield_;
 }
-std::size_t Bitfield::SizeInBytes() const { return bitfield_.size(); }
-std::size_t Bitfield::Size() const { return nr_pieces_; }
+std::uint32_t Bitfield::SizeInBytes() const { return bitfield_.size(); }
+std::uint32_t Bitfield::Size() const { return nr_pieces_; }
 
 bool Bitfield::Complete() const {
   std::scoped_lock lock(mutex_);

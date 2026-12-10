@@ -12,7 +12,9 @@
 #include "announce.hpp"
 #include "connection.hpp"
 
+#ifdef TORTOISE_OPENSSL_SUPPORT
 #define CPPHTTPLIB_OPENSSL_SUPPORT
+#endif
 #include <httplib.h>
 
 namespace {
