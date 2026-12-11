@@ -20,8 +20,8 @@ const std::ios::openmode mode = std::ios::in | std::ios::out | std::ios::binary;
 } // namespace
 
 namespace tortoise {
-PieceWriter::PieceWriter(MessageQueue &message_queue, std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &output_path,
-                         Bitfield &bitfield)
+PieceWriter::PieceWriter(torrent::MessageQueue &message_queue, std::shared_ptr<const Metainfo> metainfo,
+                         const std::filesystem::path &output_path, Bitfield &bitfield)
     : message_queue_(message_queue), metainfo_(std::move(metainfo)), output_path_(std::move(output_path)), bitfield_(bitfield),
       state_(State::Preparing) {
   if (!metainfo_ || metainfo_->files.empty())
@@ -137,7 +137,7 @@ void PieceWriter::State_Prepare(const std::stop_token &stop_token) {
   }
 
   SetState(State::Writing);
-  message_queue_.Push(message::FilesPrepared{});
+  message_queue_.Push(torrent::FilesPrepared{});
 }
 
 void PieceWriter::State_Write(const std::stop_token &stop_token) {
@@ -167,7 +167,7 @@ void PieceWriter::State_Write(const std::stop_token &stop_token) {
         SetState(State::Error);
         return;
       }
-      message_queue_.Push(message::PieceWritten{piece.index});
+      message_queue_.Push(torrent::PieceWritten{piece.index});
       data_offset += filepiece.length;
 
       if (stop_token.stop_requested())
@@ -269,7 +269,7 @@ bool PieceWriter::ReadExistingData(const std::stop_token &stop_token) {
 
     LOG_INFO(log_tag, std::format("Successfully read existing data for piece {} and validated hash", piece_index));
     bitfield_.SetHavePiece(piece_index);
-    message_queue_.Push(message::HavePiece{static_cast<uint32_t>(piece_index)});
+    message_queue_.Push(torrent::HavePiece{static_cast<uint32_t>(piece_index)});
   }
 
   for (auto file : files_to_create) {

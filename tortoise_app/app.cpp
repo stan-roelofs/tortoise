@@ -1,12 +1,14 @@
 #include "app.hpp"
 
 #include <assert.h>
+#include <atomic>
 #include <csignal>
 #include <format>
 #include <fstream>
 #include <iostream>
 
 #include <string>
+#include <thread>
 #include <tortoise/load_torrent.hpp>
 #include <tortoise/logging.hpp>
 #include <tortoise/metainfo.hpp>

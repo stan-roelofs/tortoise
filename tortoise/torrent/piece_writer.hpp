@@ -15,7 +15,7 @@
 
 #include "../util/util.hpp"
 #include "bitfield.hpp"
-#include "message_queue.hpp"
+#include "messages.hpp"
 
 namespace tortoise {
 class PieceWriter final {
@@ -27,7 +27,7 @@ public:
    * \param output_path The path to the output directory.
    * \param bitfield The bitfield representing the availability of pieces.
    */
-  PieceWriter(MessageQueue &message_queue, std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &output_path,
+  PieceWriter(torrent::MessageQueue &message_queue, std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &output_path,
               Bitfield &bitfield);
   ~PieceWriter();
 
@@ -80,7 +80,7 @@ private:
   bool PrepareFilePieces(const std::stop_token &stop_token);
   bool ReadExistingData(const std::stop_token &stop_token);
 
-  MessageQueue &message_queue_;
+  torrent::MessageQueue &message_queue_;
   const std::shared_ptr<const Metainfo> metainfo_;
   const std::filesystem::path output_path_;
   Bitfield &bitfield_;

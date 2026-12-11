@@ -2,32 +2,21 @@
 
 #include <filesystem>
 
-#include "event_queue.hpp"
 #include "torrent/torrent_impl.hpp"
 #include "tortoise/event.hpp"
 #include "tracker/manager.hpp"
 
 namespace tortoise {
-class Session::Implementation {
+class Session::Implementation : public session::MessageListener {
 public:
-  Implementation(event::Callbacks callbacks) : callbacks_(callbacks) {
-#define SUBSCRIBE_EVENT(cb, eventtype)                                                                                                     \
-  if (callbacks_.cb)                                                                                                                       \
-    event_queue_.Subscribe<event::eventtype>([this](const auto &event) { callbacks_.cb(event); });
-
-    SUBSCRIBE_EVENT(peer_status_changed, PeerStatusChanged);
-    SUBSCRIBE_EVENT(piece_acquired, PieceAcquired);
-    SUBSCRIBE_EVENT(torrent_error, TorrentError);
-    SUBSCRIBE_EVENT(torrent_status_changed, TorrentStatusChanged);
-
-#undef SUBSCRIBE_EVENT
-  }
+  Implementation(event::Callbacks callbacks) : callbacks_(std::move(callbacks)) { event_queue_.AddListener(this); }
 
   ~Implementation() {
     std::scoped_lock lock(mutex_);
     for (auto &torrent : torrents_)
       torrent->RequestStop(true);
     torrents_.clear();
+    event_queue_.RemoveListener(this);
   }
 
   TorrentHandle AddTorrent(TorrentParameters parameters) {
@@ -60,10 +49,30 @@ public:
     event_queue_.Process();
   }
 
+  void OnTorrentError(event::TorrentError event) override {
+    if (callbacks_.torrent_error)
+      callbacks_.torrent_error(std::move(event));
+  }
+
+  void OnTorrentStatusChanged(event::TorrentStatusChanged event) override {
+    if (callbacks_.torrent_status_changed)
+      callbacks_.torrent_status_changed(std::move(event));
+  }
+
+  void OnPeerStatusChanged(event::PeerStatusChanged event) override {
+    if (callbacks_.peer_status_changed)
+      callbacks_.peer_status_changed(std::move(event));
+  }
+
+  void OnPieceAcquired(event::PieceAcquired event) override {
+    if (callbacks_.piece_acquired)
+      callbacks_.piece_acquired(std::move(event));
+  }
+
 private:
   // Keep this before torrents_ so it is destroyed after
   tracker::Manager tracker_manager_;
-  EventQueue event_queue_;
+  session::MessageQueue event_queue_;
 
   std::vector<std::shared_ptr<Torrent>> torrents_;
   std::recursive_mutex mutex_;

@@ -11,7 +11,7 @@
 #include <tortoise/metainfo.hpp>
 
 #include "bitfield.hpp"
-#include "message_queue.hpp"
+#include "messages.hpp"
 #include "piece_writer.hpp"
 
 namespace tortoise {
@@ -31,7 +31,8 @@ public:
   using Handle = std::uint32_t;
   static constexpr Handle INVALID_HANDLE = 0;
 
-  PieceManager(MessageQueue &message_queue, std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &save_path);
+  PieceManager(torrent::MessageQueue &message_queue, std::shared_ptr<const Metainfo> metainfo,
+               const std::filesystem::path &save_path);
   ~PieceManager();
 
   bool HaveInterestingPiece(Handle peer);
@@ -99,7 +100,7 @@ private:
     std::vector<std::uint32_t> piece_queue;
   };
 
-  MessageQueue &message_queue_;
+  torrent::MessageQueue &message_queue_;
   const std::shared_ptr<const Metainfo> metainfo_;
 
   std::vector<Piece> pieces_;

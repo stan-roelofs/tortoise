@@ -2,9 +2,6 @@
 #define TORTOISE_SESSION_HPP
 
 #include <memory>
-#include <mutex>
-#include <thread>
-#include <vector>
 
 #include "event.hpp"
 #include "torrent.hpp"

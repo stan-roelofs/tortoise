@@ -9,13 +9,13 @@
 #include <tortoise/peer_info.hpp>
 #include <tortoise/torrent.hpp>
 
-#include "../event_queue.hpp"
-#include "message_queue.hpp"
+#include "messages.hpp"
 #include "peer.hpp"
 #include "piece_manager.hpp"
+#include "../session_messages.hpp"
 
 namespace tortoise {
-class Torrent : public std::enable_shared_from_this<Torrent>, MessageQueue::Listener {
+class Torrent : public std::enable_shared_from_this<Torrent>, torrent::MessageListener {
 public:
   class PeerInfoProvider {
   public:
@@ -25,7 +25,7 @@ public:
     virtual void RequestPeers(const Torrent &torrent, unsigned desired) = 0;
   };
 
-  Torrent(TorrentParameters params, PeerInfoProvider &peer_info_provider, EventQueue &event_queue);
+  Torrent(TorrentParameters params, PeerInfoProvider &peer_info_provider, session::MessageQueue &session_message_queue);
   ~Torrent();
 
   bool RequestStart();
@@ -37,7 +37,7 @@ public:
   TorrentState GetState() const;
 
 private:
-  // Override from MessageQueue::Listener
+  // Override from MessageListener
   void OnHavePiece(std::uint32_t piece_index) override;
   void OnFilesPrepared() override;
 
@@ -50,12 +50,12 @@ private:
   void ProcessPeers();
   void SetState(TorrentState status);
 
+  session::MessageQueue &session_message_queue_;
   const std::shared_ptr<const TorrentParameters> parameters_;
   const std::shared_ptr<const Metainfo> metainfo_;
   const PeerId peer_id_;
 
-  EventQueue &event_queue_;
-  MessageQueue message_queue_;
+  torrent::MessageQueue message_queue_;
   PieceManager piece_manager_;
 
   mutable std::recursive_mutex peer_mutex_;

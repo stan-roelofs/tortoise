@@ -25,7 +25,7 @@ tortoise::PeerStatus ConnectionStatusToPeerStatus(tortoise::PeerConnection::Stat
 } // namespace
 
 namespace tortoise {
-Peer::Peer(MessageQueue &message_queue, PeerInfo peer_info, std::shared_ptr<const TorrentParameters> torrent_parameters,
+Peer::Peer(torrent::MessageQueue &message_queue, PeerInfo peer_info, std::shared_ptr<const TorrentParameters> torrent_parameters,
            std::shared_ptr<const Metainfo> metainfo, PeerId peer_id, PieceManager &piece_manager)
     : message_queue_(message_queue), torrent_parameters_(std::move(torrent_parameters)), metainfo_(std::move(metainfo)),
       peer_info_(peer_info),

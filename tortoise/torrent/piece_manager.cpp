@@ -18,7 +18,8 @@ const std::string log_tag = "PieceManager";
 } // namespace
 
 namespace tortoise {
-PieceManager::PieceManager(MessageQueue &message_queue, std::shared_ptr<const Metainfo> metainfo, const std::filesystem::path &save_path)
+PieceManager::PieceManager(torrent::MessageQueue &message_queue, std::shared_ptr<const Metainfo> metainfo,
+                           const std::filesystem::path &save_path)
     : message_queue_(message_queue), metainfo_(std::move(metainfo)), pieces_requested_(0), endgame_mode_(false), next_handle_(1),
       bitfield_(static_cast<std::uint32_t>(metainfo_->pieces.size())), piece_writer_(message_queue_, metainfo_, save_path, bitfield_) {
   std::size_t total_length = 0;
@@ -190,7 +191,7 @@ void PieceManager::ReceiveBlock(Handle, std::uint32_t piece_index, std::uint32_t
 
   LOG_INFO(log_tag, std::format("Piece {} downloaded", piece_index));
   piece_writer_.WritePiece(piece_index, piece_data);
-  message_queue_.Push(message::HavePiece{piece_index});
+  message_queue_.Push(torrent::HavePiece{piece_index});
 }
 
 } // namespace tortoise

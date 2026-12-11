@@ -21,17 +21,16 @@ set (HEADERS
   include/tortoise/torrent_parameters.hpp
   include/tortoise/version.hpp
 
-  tortoise/event_queue.hpp
-
   tortoise/bencode/bencode.hpp
 
   tortoise/torrent/bitfield.hpp
   tortoise/torrent/peer.hpp
   tortoise/torrent/peer_connection.hpp
-  tortoise/torrent/message_queue.hpp
+  tortoise/torrent/messages.hpp
   tortoise/torrent/piece_manager.hpp
   tortoise/torrent/piece_writer.hpp
   tortoise/torrent/torrent_impl.hpp
+  tortoise/session_messages.hpp
 
   tortoise/tracker/announce.hpp
   tortoise/tracker/connection.hpp
@@ -44,6 +43,7 @@ set (HEADERS
 
   tortoise/util/log.hpp
   tortoise/util/hash.hpp
+  tortoise/util/message_queue.hpp
   tortoise/util/util.hpp
 )
 
@@ -58,7 +58,7 @@ set(SOURCES
 
   tortoise/torrent/bitfield.cpp
   tortoise/torrent/load_torrent.cpp
-  tortoise/torrent/message_queue.cpp
+  tortoise/torrent/messages.cpp
   tortoise/torrent/peer.cpp
   tortoise/torrent/peer_connection.cpp
   tortoise/torrent/peer_id.cpp
