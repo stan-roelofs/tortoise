@@ -25,9 +25,10 @@ tortoise::PeerStatus ConnectionStatusToPeerStatus(tortoise::PeerConnection::Stat
 } // namespace
 
 namespace tortoise {
-Peer::Peer(PeerInfo peer_info, std::shared_ptr<const TorrentParameters> torrent_parameters, std::shared_ptr<const Metainfo> metainfo,
-           PeerId peer_id, PieceManager &piece_manager)
-    : torrent_parameters_(std::move(torrent_parameters)), metainfo_(std::move(metainfo)), peer_info_(peer_info),
+Peer::Peer(torrent::MessageQueue &message_queue, PeerInfo peer_info, std::shared_ptr<const TorrentParameters> torrent_parameters,
+           std::shared_ptr<const Metainfo> metainfo, PeerId peer_id, PieceManager &piece_manager)
+    : message_queue_(message_queue), torrent_parameters_(std::move(torrent_parameters)), metainfo_(std::move(metainfo)),
+      peer_info_(peer_info),
       connection_(peer_info, torrent_parameters_, metainfo_, peer_id,
                   PeerConnection::MessageCallbacks(
                       std::bind(&Peer::OnMessageChoke, this), std::bind(&Peer::OnMessageUnchoke, this),
@@ -43,10 +44,14 @@ Peer::Peer(PeerInfo peer_info, std::shared_ptr<const TorrentParameters> torrent_
   if (!torrent_parameters_ || !metainfo_)
     throw InvalidArgumentException("Invalid pointer");
 
+  message_queue_.AddListener(this, torrent::Message::Type::HavePiece);
   handle_ = piece_manager_.RegisterPeer();
 }
 
-Peer::~Peer() { piece_manager_.UnregisterPeer(handle_); }
+Peer::~Peer() {
+  piece_manager_.UnregisterPeer(handle_);
+  message_queue_.RemoveListener(this);
+}
 
 const PeerInfo &Peer::GetPeerInfo() const { return peer_info_; }
 
@@ -69,7 +74,7 @@ PeerStatus Peer::Process() {
   if (connection_status_ != status) {
     if (status == PeerConnection::Status::Connected) {
       assert(connection_status_ == PeerConnection::Status::Connecting || connection_status_ == PeerConnection::Status::Handshaking);
-      connection_.SendBitfield(piece_manager_.GetBitfield().AsBytes());
+      connection_.SendBitfield(piece_manager_.GetBitfield());
     }
     status_ = ConnectionStatusToPeerStatus(status);
     connection_status_ = status;
@@ -122,7 +127,7 @@ void Peer::MakeRequests() {
     const auto block = request_queue_.front();
     request_queue_.pop();
 
-    if (piece_manager_.GetBitfield().HasPiece(block.piece_index))
+    if (piece_manager_.HavePiece(block.piece_index))
       continue;
 
     requested_blocks_.insert(block);
@@ -130,18 +135,23 @@ void Peer::MakeRequests() {
   }
 }
 
-void Peer::OnPieceDownloaded(std::uint32_t piece_index, std::shared_ptr<const ByteVector>) {
+void Peer::OnHavePiece(std::uint32_t piece_index) {
   if (connection_status_ != PeerConnection::Status::Connected)
     return;
   connection_.SendHave(piece_index);
 
   for (auto it = requested_blocks_.begin(); it != requested_blocks_.end();) {
     if (it->piece_index == piece_index) {
-      it = requested_blocks_.erase(it);
       connection_.SendCancel(it->piece_index, it->offset, it->length);
+      it = requested_blocks_.erase(it);
     } else
       ++it;
   }
+}
+
+void Peer::OnMessage(const torrent::Message &message) {
+  assert(message.type == torrent::Message::Type::HavePiece);
+  OnHavePiece(static_cast<const torrent::HavePiece &>(message).piece_index);
 }
 
 void Peer::OnMessageChoke() {
@@ -173,10 +183,7 @@ void Peer::OnMessageHave(std::uint32_t piece_index) {
 void Peer::OnMessageBitfield(ByteVector bitfield) {
   LOG_INFO(log_tag, std::format("Peer {} sent bitfield", peer_info_.ToString()));
 
-  Bitfield peer_bitfield(metainfo_->pieces.size());
-  peer_bitfield.FromBytes(std::move(bitfield));
-
-  piece_manager_.SetPeerBitfield(handle_, std::move(peer_bitfield));
+  piece_manager_.SetPeerBitfield(handle_, bitfield);
 }
 
 void Peer::OnMessageRequest(std::uint32_t index, std::uint32_t begin, std::uint32_t length) {

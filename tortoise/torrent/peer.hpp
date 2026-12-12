@@ -6,15 +6,15 @@
 #include <tortoise/peer_info.hpp>
 #include <tortoise/torrent_parameters.hpp>
 
-#include "bitfield.hpp"
+#include "messages.hpp"
 #include "peer_connection.hpp"
 #include "piece_manager.hpp"
 
 namespace tortoise {
-class Peer : public PieceManager::Listener {
+class Peer : public torrent::MessageListener {
 public:
-  Peer(PeerInfo peer_info, std::shared_ptr<const TorrentParameters> torrent_parameters, std::shared_ptr<const Metainfo> metainfo,
-       PeerId peer_id, PieceManager &piece_manager);
+  Peer(torrent::MessageQueue &message_queue, PeerInfo peer_info, std::shared_ptr<const TorrentParameters> torrent_parameters,
+       std::shared_ptr<const Metainfo> metainfo, PeerId peer_id, PieceManager &piece_manager);
   ~Peer();
 
   const PeerInfo &GetPeerInfo() const;
@@ -42,8 +42,10 @@ private:
   void MakeRequests();
 
   // Inherited via Listener
-  void OnPieceDownloaded(std::uint32_t piece_index, std::shared_ptr<const ByteVector> data) override;
+  void OnMessage(const torrent::Message &message) override;
+  void OnHavePiece(std::uint32_t piece_index);
 
+  torrent::MessageQueue &message_queue_;
   std::shared_ptr<const TorrentParameters> torrent_parameters_;
   std::shared_ptr<const Metainfo> metainfo_;
   PeerInfo peer_info_;

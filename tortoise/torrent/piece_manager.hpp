@@ -2,11 +2,8 @@
 #define TORTOISE_PIECE_MANAGER_HPP
 
 #include <cstdint>
-#include <functional>
 #include <map>
 #include <memory>
-#include <mutex>
-#include <optional>
 #include <queue>
 #include <set>
 #include <vector>
@@ -14,6 +11,8 @@
 #include <tortoise/metainfo.hpp>
 
 #include "bitfield.hpp"
+#include "messages.hpp"
+#include "piece_writer.hpp"
 
 namespace tortoise {
 struct Block {
@@ -32,28 +31,22 @@ public:
   using Handle = std::uint32_t;
   static constexpr Handle INVALID_HANDLE = 0;
 
-  class Listener {
-  public:
-    virtual void OnPieceDownloaded(std::uint32_t piece_index, std::shared_ptr<const ByteVector> data) = 0;
-  };
-
-  PieceManager(std::shared_ptr<const Metainfo> metainfo);
+  PieceManager(torrent::MessageQueue &message_queue, std::shared_ptr<const Metainfo> metainfo,
+               const std::filesystem::path &save_path);
   ~PieceManager();
 
   bool HaveInterestingPiece(Handle peer);
 
-  const Bitfield &GetBitfield() const;
+  bool HavePiece(std::uint32_t piece_index) const;
+  ByteVector GetBitfield() const;
 
   Handle RegisterPeer();
   void UnregisterPeer(Handle peer);
 
   void SetPeerHave(Handle peer, std::uint32_t piece);
-  void SetPeerBitfield(Handle peer, Bitfield bitfield);
+  void SetPeerBitfield(Handle peer, ByteVector bitfield);
   std::vector<Block> GetRequests(Handle peer);
   void ReceiveBlock(Handle peer, std::uint32_t piece_index, std::uint32_t offset, ByteVector block);
-
-  void AddListener(Listener *listener);
-  void RemoveListener(Listener *listener);
 
 private:
   struct BlockData {
@@ -102,24 +95,25 @@ private:
     bool requested;
   };
   struct PeerData {
+    PeerData(std::uint32_t nr_pieces) : bitfield(nr_pieces) {}
     Bitfield bitfield;
-    std::vector<uint32_t> piece_queue;
+    std::vector<std::uint32_t> piece_queue;
   };
 
+  torrent::MessageQueue &message_queue_;
   const std::shared_ptr<const Metainfo> metainfo_;
 
   std::vector<Piece> pieces_;
-  std::size_t pieces_done_;
   std::size_t pieces_requested_;
   bool endgame_mode_;
   std::map<Handle, PeerData> peers_;
-
-  std::set<Listener *> listeners_;
 
   std::queue<Handle> unused_handles_;
   Handle next_handle_;
 
   Bitfield bitfield_;
+
+  PieceWriter piece_writer_;
 };
 } // namespace tortoise
 

@@ -2,24 +2,24 @@
 
 #include <filesystem>
 
-#include "event_queue.hpp"
 #include "torrent/torrent_impl.hpp"
+#include "tortoise/event.hpp"
 #include "tracker/manager.hpp"
 
 namespace tortoise {
-class Session::Implementation {
+class Session::Implementation : public EventQueue::Listener {
 public:
-  Implementation(event::Callbacks callbacks) : callbacks_(callbacks) {
-#define SUBSCRIBE_EVENT(cb, eventtype)                                                                                                     \
-  if (callbacks_.cb)                                                                                                                       \
-    event_queue_.Subscribe<event::eventtype>([this](const auto &event) { callbacks_.cb(event); });
-
-    SUBSCRIBE_EVENT(peer_status_changed, PeerStatusChanged);
-    SUBSCRIBE_EVENT(piece_downloaded, PieceDownloaded);
-    SUBSCRIBE_EVENT(torrent_error, TorrentError);
-    SUBSCRIBE_EVENT(torrent_status_changed, TorrentStatusChanged);
-
-#undef SUBSCRIBE_EVENT
+  Implementation(event::Callbacks callbacks) : callbacks_(std::move(callbacks)) {
+    EventQueue::TypeMask message_types = 0;
+    if (callbacks_.torrent_error)
+      message_types |= event::Event::Type::TorrentError;
+    if (callbacks_.torrent_status_changed)
+      message_types |= event::Event::Type::TorrentStatusChanged;
+    if (callbacks_.peer_status_changed)
+      message_types |= event::Event::Type::PeerStatusChanged;
+    if (callbacks_.piece_acquired)
+      message_types |= event::Event::Type::PieceAcquired;
+    event_queue_.AddListener(this, message_types);
   }
 
   ~Implementation() {
@@ -27,6 +27,7 @@ public:
     for (auto &torrent : torrents_)
       torrent->RequestStop(true);
     torrents_.clear();
+    event_queue_.RemoveListener(this);
   }
 
   TorrentHandle AddTorrent(TorrentParameters parameters) {
@@ -57,6 +58,29 @@ public:
   void HandleEvents() {
     std::scoped_lock guard(mutex_);
     event_queue_.Process();
+  }
+
+  void OnMessage(const event::Event &event) override {
+    switch (event.type) {
+    case event::Event::Type::TorrentError:
+      if (callbacks_.torrent_error)
+        callbacks_.torrent_error(static_cast<const event::TorrentError &>(event));
+      break;
+    case event::Event::Type::TorrentStatusChanged:
+      if (callbacks_.torrent_status_changed)
+        callbacks_.torrent_status_changed(static_cast<const event::TorrentStatusChanged &>(event));
+      break;
+    case event::Event::Type::PeerStatusChanged:
+      if (callbacks_.peer_status_changed)
+        callbacks_.peer_status_changed(static_cast<const event::PeerStatusChanged &>(event));
+      break;
+    case event::Event::Type::PieceAcquired:
+      if (callbacks_.piece_acquired)
+        callbacks_.piece_acquired(static_cast<const event::PieceAcquired &>(event));
+      break;
+    case event::Event::Type::Last:
+      break;
+    }
   }
 
 private:

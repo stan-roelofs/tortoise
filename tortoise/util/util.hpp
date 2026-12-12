@@ -6,8 +6,12 @@
 #include <type_traits>
 #include <vector>
 
+#include "message_queue.hpp"
+#include <tortoise/event.hpp>
+
 namespace tortoise {
 using ByteVector = std::vector<std::uint8_t>;
+using EventQueue = tortoise::MessageQueue<event::Event>;
 
 // TODO add tests
 namespace util {

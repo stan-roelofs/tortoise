@@ -21,17 +21,15 @@ set (HEADERS
   include/tortoise/torrent_parameters.hpp
   include/tortoise/version.hpp
 
-  tortoise/event_queue.hpp
-
   tortoise/bencode/bencode.hpp
 
   tortoise/torrent/bitfield.hpp
   tortoise/torrent/peer.hpp
   tortoise/torrent/peer_connection.hpp
+  tortoise/torrent/messages.hpp
   tortoise/torrent/piece_manager.hpp
   tortoise/torrent/piece_writer.hpp
   tortoise/torrent/torrent_impl.hpp
-
   tortoise/tracker/announce.hpp
   tortoise/tracker/connection.hpp
   tortoise/tracker/tiered_list.hpp
@@ -43,6 +41,7 @@ set (HEADERS
 
   tortoise/util/log.hpp
   tortoise/util/hash.hpp
+  tortoise/util/message_queue.hpp
   tortoise/util/util.hpp
 )
 
@@ -83,7 +82,13 @@ find_package(Threads REQUIRED)
 target_link_libraries(tortoise PRIVATE Threads::Threads)
 
 find_package(OpenSSL)
-target_link_libraries(tortoise PRIVATE OpenSSL::SSL)
+if (OpenSSL_FOUND)
+  message(STATUS "Found OpenSSL: ${OPENSSL_VERSION}")
+  target_link_libraries(tortoise PRIVATE OpenSSL::SSL)
+  target_compile_definitions(tortoise PRIVATE TORTOISE_OPENSSL_SUPPORT)
+else()
+  message(WARNING "OpenSSL not found")
+endif()
 
 if (WIN32)
   target_link_libraries(tortoise PRIVATE ws2_32)
