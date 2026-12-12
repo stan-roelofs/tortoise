@@ -53,14 +53,12 @@ bool TorrentHandle::operator==(const TorrentHandle &other) const { return ptr_.l
 
 bool TorrentHandle::operator!=(const TorrentHandle &other) const { return !(*this == other); }
 
-Torrent::Torrent(TorrentParameters parameters, Torrent::PeerInfoProvider &peer_info_provider,
-                 session::MessageQueue &session_message_queue)
+Torrent::Torrent(TorrentParameters parameters, Torrent::PeerInfoProvider &peer_info_provider, EventQueue &session_message_queue)
     : session_message_queue_(session_message_queue), parameters_(std::make_shared<TorrentParameters>(parameters)),
-      metainfo_(std::make_shared<Metainfo>(parameters.metainfo)),
-      piece_manager_(message_queue_, metainfo_, parameters.save_path), peer_info_provider_(peer_info_provider),
-      state_(TorrentState::Stopped) {
+      metainfo_(std::make_shared<Metainfo>(parameters.metainfo)), piece_manager_(message_queue_, metainfo_, parameters.save_path),
+      peer_info_provider_(peer_info_provider), state_(TorrentState::Stopped) {
 
-  message_queue_.AddListener(this);
+  message_queue_.AddListener(this, torrent::Message::Type::HavePiece | torrent::Message::Type::FilesPrepared);
 
   peer_info_provider_.RegisterTorrent(*this, std::bind(&Torrent::OnNewPeers, this, std::placeholders::_1));
 }
@@ -100,8 +98,7 @@ void Torrent::SetState(TorrentState status) {
   if (state_ == status)
     return;
   state_ = status;
-  session_message_queue_.Push(
-      session::TorrentStatusChangedMessage{event::TorrentStatusChanged{TorrentHandle{weak_from_this()}, status}});
+  session_message_queue_.Push(event::TorrentStatusChanged{TorrentHandle{weak_from_this()}, status});
 }
 
 bool Torrent::RequestStart() {
@@ -142,8 +139,23 @@ TorrentState Torrent::GetState() const {
   return state_;
 }
 
+void Torrent::OnMessage(const torrent::Message &message) {
+  switch (message.type) {
+  case torrent::Message::Type::HavePiece:
+    OnHavePiece(static_cast<const torrent::HavePiece &>(message).piece_index);
+    break;
+  case torrent::Message::Type::FilesPrepared:
+    OnFilesPrepared();
+    break;
+  case torrent::Message::Type::PieceWritten:
+  case torrent::Message::Type::Last:
+    assert(false && "Unexpected message type");
+    break;
+  }
+}
+
 void Torrent::OnHavePiece(std::uint32_t piece_index) {
-  session_message_queue_.Push(session::PieceAcquiredMessage{event::PieceAcquired{TorrentHandle{weak_from_this()}, piece_index}});
+  session_message_queue_.Push(event::PieceAcquired{TorrentHandle{weak_from_this()}, piece_index});
 }
 void Torrent::OnFilesPrepared() {
   if (GetState() == TorrentState::Preparing)
@@ -202,8 +214,7 @@ void Torrent::ProcessPeers() {
     LOG_INFO("Torrent", std::format("Pending peer {}", peer_info.ToString()));
     peers_.push_back(
         {std::make_unique<Peer>(message_queue_, peer_info, parameters_, metainfo_, peer_id_, piece_manager_), PeerStatus::Connecting});
-    session_message_queue_.Push(session::PeerStatusChangedMessage{
-        event::PeerStatusChanged{TorrentHandle{weak_from_this()}, peer_info, PeerStatus::Connecting}});
+    session_message_queue_.Push(event::PeerStatusChanged{TorrentHandle{weak_from_this()}, peer_info, PeerStatus::Connecting});
   }
 
   {
@@ -212,8 +223,7 @@ void Torrent::ProcessPeers() {
       const auto status = it->first->Process();
       if (status != it->second) {
         it->second = status;
-        session_message_queue_.Push(session::PeerStatusChangedMessage{
-            event::PeerStatusChanged{TorrentHandle{weak_from_this()}, it->first->GetPeerInfo(), status}});
+        session_message_queue_.Push(event::PeerStatusChanged{TorrentHandle{weak_from_this()}, it->first->GetPeerInfo(), status});
       }
 
       // TODO: if peer slow or has no pieces we need AND there are potential peers, disconnect and connect to a new peer

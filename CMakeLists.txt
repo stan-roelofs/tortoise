@@ -30,8 +30,6 @@ set (HEADERS
   tortoise/torrent/piece_manager.hpp
   tortoise/torrent/piece_writer.hpp
   tortoise/torrent/torrent_impl.hpp
-  tortoise/session_messages.hpp
-
   tortoise/tracker/announce.hpp
   tortoise/tracker/connection.hpp
   tortoise/tracker/tiered_list.hpp
@@ -58,7 +56,6 @@ set(SOURCES
 
   tortoise/torrent/bitfield.cpp
   tortoise/torrent/load_torrent.cpp
-  tortoise/torrent/messages.cpp
   tortoise/torrent/peer.cpp
   tortoise/torrent/peer_connection.cpp
   tortoise/torrent/peer_id.cpp

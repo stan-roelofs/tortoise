@@ -1,25 +1,36 @@
 #include <gtest/gtest.h>
 
-#include "session_messages.hpp"
 #include "torrent/messages.hpp"
 
 namespace tortoise {
 namespace {
 class TestListener : public torrent::MessageListener {
 public:
-  void OnHavePiece(std::uint32_t piece_index) override { have_piece = piece_index; }
-  void OnPieceWritten(std::uint32_t piece_index) override { piece_written = piece_index; }
-  void OnFilesPrepared() override { files_prepared = true; }
+  void OnMessage(const torrent::Message &message) override {
+    switch (message.type) {
+    case torrent::Message::Type::HavePiece:
+      have_piece = static_cast<const torrent::HavePiece &>(message).piece_index;
+      break;
+    case torrent::Message::Type::PieceWritten:
+      piece_written = static_cast<const torrent::PieceWritten &>(message).piece_index;
+      break;
+    case torrent::Message::Type::FilesPrepared:
+      files_prepared = true;
+      break;
+    case torrent::Message::Type::Last:
+      break;
+    }
+  }
 
   std::uint32_t have_piece = 0;
   std::uint32_t piece_written = 0;
   bool files_prepared = false;
 };
 
-TEST(MessageQueue, DispatchesQueuedMessages) {
+TEST(MessageQueue, DispatchesOnlySubscribedMessageTypes) {
   torrent::MessageQueue queue;
   TestListener listener;
-  queue.AddListener(&listener);
+  queue.AddListener(&listener, torrent::Message::Type::HavePiece | torrent::Message::Type::FilesPrepared);
 
   queue.Push(torrent::HavePiece{7});
   queue.Push(torrent::PieceWritten{11});
@@ -27,28 +38,9 @@ TEST(MessageQueue, DispatchesQueuedMessages) {
   queue.Process();
 
   EXPECT_EQ(listener.have_piece, 7);
-  EXPECT_EQ(listener.piece_written, 11);
+  EXPECT_EQ(listener.piece_written, 0);
   EXPECT_TRUE(listener.files_prepared);
 
-  queue.RemoveListener(&listener);
-}
-
-class SessionTestListener : public session::MessageListener {
-public:
-  void OnPieceAcquired(event::PieceAcquired event) override { piece_acquired = event.piece_index; }
-
-  std::uint32_t piece_acquired = 0;
-};
-
-TEST(SessionMessageQueue, DispatchesPieceAcquired) {
-  session::MessageQueue queue;
-  SessionTestListener listener;
-  queue.AddListener(&listener);
-
-  queue.Push(session::PieceAcquiredMessage{event::PieceAcquired{TorrentHandle{std::weak_ptr<Torrent>{}}, 19}});
-  queue.Process();
-
-  EXPECT_EQ(listener.piece_acquired, 19);
   queue.RemoveListener(&listener);
 }
 } // namespace

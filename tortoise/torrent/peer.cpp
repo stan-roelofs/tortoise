@@ -44,7 +44,7 @@ Peer::Peer(torrent::MessageQueue &message_queue, PeerInfo peer_info, std::shared
   if (!torrent_parameters_ || !metainfo_)
     throw InvalidArgumentException("Invalid pointer");
 
-  message_queue_.AddListener(this);
+  message_queue_.AddListener(this, torrent::Message::Type::HavePiece);
   handle_ = piece_manager_.RegisterPeer();
 }
 
@@ -147,6 +147,11 @@ void Peer::OnHavePiece(std::uint32_t piece_index) {
     } else
       ++it;
   }
+}
+
+void Peer::OnMessage(const torrent::Message &message) {
+  assert(message.type == torrent::Message::Type::HavePiece);
+  OnHavePiece(static_cast<const torrent::HavePiece &>(message).piece_index);
 }
 
 void Peer::OnMessageChoke() {

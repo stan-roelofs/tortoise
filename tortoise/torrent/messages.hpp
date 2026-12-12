@@ -6,9 +6,8 @@
 
 namespace tortoise {
 namespace torrent {
-
 struct Message {
-  enum class Type { HavePiece, PieceWritten, FilesPrepared, Last };
+  enum Type { HavePiece = (1 << 0), PieceWritten = (1 << 1), FilesPrepared = (1 << 2), Last = (1 << 3) };
 
   Message(Type type) : type(type) {}
   virtual ~Message() = default;
@@ -29,17 +28,7 @@ struct FilesPrepared : Message {
   FilesPrepared() : Message(Type::FilesPrepared) {}
 };
 
-class MessageListener {
-public:
-  virtual ~MessageListener() = default;
-  virtual void OnHavePiece(std::uint32_t) {}
-  virtual void OnPieceWritten(std::uint32_t) {}
-  virtual void OnFilesPrepared() {}
-};
-
-class MessageQueue : public tortoise::MessageQueue<Message, MessageListener> {
-protected:
-  void HandleMessage(const Message &message) override;
-};
+using MessageQueue = tortoise::MessageQueue<Message>;
+using MessageListener = MessageQueue::Listener;
 } // namespace torrent
 } // namespace tortoise

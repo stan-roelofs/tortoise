@@ -42,7 +42,8 @@ private:
   void MakeRequests();
 
   // Inherited via Listener
-  void OnHavePiece(std::uint32_t piece_index) override;
+  void OnMessage(const torrent::Message &message) override;
+  void OnHavePiece(std::uint32_t piece_index);
 
   torrent::MessageQueue &message_queue_;
   std::shared_ptr<const TorrentParameters> torrent_parameters_;

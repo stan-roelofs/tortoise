@@ -12,7 +12,7 @@
 #include "messages.hpp"
 #include "peer.hpp"
 #include "piece_manager.hpp"
-#include "../session_messages.hpp"
+#include "../util/util.hpp"
 
 namespace tortoise {
 class Torrent : public std::enable_shared_from_this<Torrent>, torrent::MessageListener {
@@ -25,7 +25,7 @@ public:
     virtual void RequestPeers(const Torrent &torrent, unsigned desired) = 0;
   };
 
-  Torrent(TorrentParameters params, PeerInfoProvider &peer_info_provider, session::MessageQueue &session_message_queue);
+  Torrent(TorrentParameters params, PeerInfoProvider &peer_info_provider, EventQueue &session_message_queue);
   ~Torrent();
 
   bool RequestStart();
@@ -37,9 +37,9 @@ public:
   TorrentState GetState() const;
 
 private:
-  // Override from MessageListener
-  void OnHavePiece(std::uint32_t piece_index) override;
-  void OnFilesPrepared() override;
+  void OnMessage(const torrent::Message &message) override;
+  void OnHavePiece(std::uint32_t piece_index);
+  void OnFilesPrepared();
 
   void OnNewPeers(const std::vector<PeerInfo> &new_peers);
 
@@ -50,7 +50,7 @@ private:
   void ProcessPeers();
   void SetState(TorrentState status);
 
-  session::MessageQueue &session_message_queue_;
+  EventQueue &session_message_queue_;
   const std::shared_ptr<const TorrentParameters> parameters_;
   const std::shared_ptr<const Metainfo> metainfo_;
   const PeerId peer_id_;

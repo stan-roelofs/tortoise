@@ -7,9 +7,20 @@
 #include "tracker/manager.hpp"
 
 namespace tortoise {
-class Session::Implementation : public session::MessageListener {
+class Session::Implementation : public EventQueue::Listener {
 public:
-  Implementation(event::Callbacks callbacks) : callbacks_(std::move(callbacks)) { event_queue_.AddListener(this); }
+  Implementation(event::Callbacks callbacks) : callbacks_(std::move(callbacks)) {
+    EventQueue::TypeMask message_types = 0;
+    if (callbacks_.torrent_error)
+      message_types |= event::Event::Type::TorrentError;
+    if (callbacks_.torrent_status_changed)
+      message_types |= event::Event::Type::TorrentStatusChanged;
+    if (callbacks_.peer_status_changed)
+      message_types |= event::Event::Type::PeerStatusChanged;
+    if (callbacks_.piece_acquired)
+      message_types |= event::Event::Type::PieceAcquired;
+    event_queue_.AddListener(this, message_types);
+  }
 
   ~Implementation() {
     std::scoped_lock lock(mutex_);
@@ -49,30 +60,33 @@ public:
     event_queue_.Process();
   }
 
-  void OnTorrentError(event::TorrentError event) override {
-    if (callbacks_.torrent_error)
-      callbacks_.torrent_error(std::move(event));
-  }
-
-  void OnTorrentStatusChanged(event::TorrentStatusChanged event) override {
-    if (callbacks_.torrent_status_changed)
-      callbacks_.torrent_status_changed(std::move(event));
-  }
-
-  void OnPeerStatusChanged(event::PeerStatusChanged event) override {
-    if (callbacks_.peer_status_changed)
-      callbacks_.peer_status_changed(std::move(event));
-  }
-
-  void OnPieceAcquired(event::PieceAcquired event) override {
-    if (callbacks_.piece_acquired)
-      callbacks_.piece_acquired(std::move(event));
+  void OnMessage(const event::Event &event) override {
+    switch (event.type) {
+    case event::Event::Type::TorrentError:
+      if (callbacks_.torrent_error)
+        callbacks_.torrent_error(static_cast<const event::TorrentError &>(event));
+      break;
+    case event::Event::Type::TorrentStatusChanged:
+      if (callbacks_.torrent_status_changed)
+        callbacks_.torrent_status_changed(static_cast<const event::TorrentStatusChanged &>(event));
+      break;
+    case event::Event::Type::PeerStatusChanged:
+      if (callbacks_.peer_status_changed)
+        callbacks_.peer_status_changed(static_cast<const event::PeerStatusChanged &>(event));
+      break;
+    case event::Event::Type::PieceAcquired:
+      if (callbacks_.piece_acquired)
+        callbacks_.piece_acquired(static_cast<const event::PieceAcquired &>(event));
+      break;
+    case event::Event::Type::Last:
+      break;
+    }
   }
 
 private:
   // Keep this before torrents_ so it is destroyed after
   tracker::Manager tracker_manager_;
-  session::MessageQueue event_queue_;
+  EventQueue event_queue_;
 
   std::vector<std::shared_ptr<Torrent>> torrents_;
   std::recursive_mutex mutex_;
