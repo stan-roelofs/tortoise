@@ -5,7 +5,6 @@
 #include <filesystem>
 #include <format>
 #include <ios>
-#include <iterator>
 #include <mutex>
 #include <set>
 
@@ -135,9 +134,17 @@ void PieceWriter::State_Prepare(const std::stop_token &stop_token) {
     SetState(State::Error);
     return;
   }
+  message_queue_.Push(torrent::FilesPrepared{});
+
+  if (bitfield_.Complete()) {
+    LOG_INFO(log_tag, "All pieces already downloaded");
+    SetState(State::Done);
+    message_queue_.Push(torrent::HaveAllPieces{});
+    Stop();
+    return;
+  }
 
   SetState(State::Writing);
-  message_queue_.Push(torrent::FilesPrepared{});
 }
 
 void PieceWriter::State_Write(const std::stop_token &stop_token) {
@@ -180,6 +187,7 @@ void PieceWriter::State_Write(const std::stop_token &stop_token) {
   if (bitfield_.Complete()) {
     Flush();
     SetState(State::Done);
+    message_queue_.Push(torrent::HaveAllPieces{});
     Stop();
   }
 }
@@ -237,17 +245,16 @@ bool PieceWriter::ReadExistingData(const std::stop_token &stop_token) {
   // TODO: this takes a lot of time, consider splitting the work over multiple threads
 
   std::set<FileInfo *> files_to_create;
+  ByteVector piece_data(metainfo_->piece_length);
 
   for (std::size_t piece_index = 0; piece_index < piece_to_file_.size(); ++piece_index) {
-    ByteVector piece_data(0);
-    piece_data.reserve(metainfo_->piece_length);
     const auto &file_pieces = piece_to_file_.at(piece_index);
+    std::size_t data_offset = 0;
     bool good = true;
     for (const auto &file_piece : file_pieces) {
-      ByteVector temp(file_piece.length);
       auto &stream = file_piece.file->stream;
       stream.seekg(file_piece.offset);
-      stream.read(reinterpret_cast<char *>(temp.data()), temp.size());
+      stream.read(reinterpret_cast<char *>(piece_data.data() + data_offset), static_cast<std::streamsize>(file_piece.length));
       if (!stream.good()) {
         LOG_DEBUG(log_tag, std::format("Failed to read part of piece {}", piece_index));
         stream.clear();
@@ -255,21 +262,21 @@ bool PieceWriter::ReadExistingData(const std::stop_token &stop_token) {
         files_to_create.insert(file_piece.file.get());
         break;
       }
-      piece_data.insert(piece_data.end(), std::make_move_iterator(temp.begin()), std::make_move_iterator(temp.end()));
+      data_offset += file_piece.length;
     }
 
     if (!good)
       continue;
 
-    const auto hash = hash::CreateSHA1(piece_data.data(), piece_data.size());
+    const auto hash = hash::CreateSHA1(piece_data.data(), data_offset);
     if (memcmp(hash.data(), metainfo_->pieces.at(piece_index).data(), hash.size()) != 0) {
       LOG_WARN(log_tag, std::format("Reading piece {} failed due to hash mismatch", piece_index));
       continue;
     }
 
     LOG_INFO(log_tag, std::format("Successfully read existing data for piece {} and validated hash", piece_index));
-    bitfield_.SetHavePiece(piece_index);
-    message_queue_.Push(torrent::HavePiece{static_cast<uint32_t>(piece_index)});
+    bitfield_.SetHavePiece(static_cast<std::uint32_t>(piece_index));
+    message_queue_.Push(torrent::HavePiece{static_cast<std::uint32_t>(piece_index)});
   }
 
   for (auto file : files_to_create) {

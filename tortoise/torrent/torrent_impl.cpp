@@ -58,7 +58,8 @@ Torrent::Torrent(TorrentParameters parameters, Torrent::PeerInfoProvider &peer_i
       metainfo_(std::make_shared<Metainfo>(parameters.metainfo)), piece_manager_(message_queue_, metainfo_, parameters.save_path),
       peer_info_provider_(peer_info_provider), state_(TorrentState::Stopped) {
 
-  message_queue_.AddListener(this, torrent::Message::Type::HavePiece | torrent::Message::Type::FilesPrepared);
+  message_queue_.AddListener(this, torrent::Message::Type::HavePiece | torrent::Message::Type::FilesPrepared |
+                                       torrent::Message::Type::HaveAllPieces);
 
   peer_info_provider_.RegisterTorrent(*this, std::bind(&Torrent::OnNewPeers, this, std::placeholders::_1));
 }
@@ -142,24 +143,22 @@ TorrentState Torrent::GetState() const {
 void Torrent::OnMessage(const torrent::Message &message) {
   switch (message.type) {
   case torrent::Message::Type::HavePiece:
-    OnHavePiece(static_cast<const torrent::HavePiece &>(message).piece_index);
+    session_message_queue_.Push(
+        event::PieceAcquired{TorrentHandle{weak_from_this()}, static_cast<const torrent::HavePiece &>(message).piece_index});
     break;
   case torrent::Message::Type::FilesPrepared:
-    OnFilesPrepared();
+    if (GetState() == TorrentState::Preparing)
+      SetState(TorrentState::Downloading);
+    break;
+  case torrent::Message::Type::HaveAllPieces:
+    if (GetState() == TorrentState::Preparing || GetState() == TorrentState::Downloading)
+      SetState(TorrentState::Seeding);
     break;
   case torrent::Message::Type::PieceWritten:
   case torrent::Message::Type::Last:
     assert(false && "Unexpected message type");
     break;
   }
-}
-
-void Torrent::OnHavePiece(std::uint32_t piece_index) {
-  session_message_queue_.Push(event::PieceAcquired{TorrentHandle{weak_from_this()}, piece_index});
-}
-void Torrent::OnFilesPrepared() {
-  if (GetState() == TorrentState::Preparing)
-    SetState(TorrentState::Downloading);
 }
 
 void Torrent::OnNewPeers(const std::vector<PeerInfo> &new_peers) {

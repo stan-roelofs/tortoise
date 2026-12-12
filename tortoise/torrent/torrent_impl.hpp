@@ -9,10 +9,10 @@
 #include <tortoise/peer_info.hpp>
 #include <tortoise/torrent.hpp>
 
+#include "../util/util.hpp"
 #include "messages.hpp"
 #include "peer.hpp"
 #include "piece_manager.hpp"
-#include "../util/util.hpp"
 
 namespace tortoise {
 class Torrent : public std::enable_shared_from_this<Torrent>, torrent::MessageListener {
@@ -38,8 +38,6 @@ public:
 
 private:
   void OnMessage(const torrent::Message &message) override;
-  void OnHavePiece(std::uint32_t piece_index);
-  void OnFilesPrepared();
 
   void OnNewPeers(const std::vector<PeerInfo> &new_peers);
 

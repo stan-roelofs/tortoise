@@ -7,7 +7,14 @@
 namespace tortoise {
 namespace torrent {
 struct Message {
-  enum Type { HavePiece = (1 << 0), PieceWritten = (1 << 1), FilesPrepared = (1 << 2), Last = (1 << 3) };
+  enum Type {
+    HavePiece = (1 << 0),
+    PieceWritten = (1 << 1),
+    FilesPrepared = (1 << 2),
+    HaveAllPieces = (1 << 3),
+
+    Last = (1 << 4)
+  };
 
   Message(Type type) : type(type) {}
   virtual ~Message() = default;
@@ -26,6 +33,10 @@ struct PieceWritten : Message {
 
 struct FilesPrepared : Message {
   FilesPrepared() : Message(Type::FilesPrepared) {}
+};
+
+struct HaveAllPieces : Message {
+  HaveAllPieces() : Message(Type::HaveAllPieces) {}
 };
 
 using MessageQueue = tortoise::MessageQueue<Message>;
