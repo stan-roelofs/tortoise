@@ -1,10 +1,37 @@
 # tortoise
 
-A BitTorrent client 🐢
+A C++20 BitTorrent library and terminal application for downloading `.torrent` files.
+
+## Supported
+
+- Single-file and multi-file torrents
+- Loading torrents from files or streams
+- HTTP, HTTPS, and UDP trackers
+- BEP 12 tracker tiers and failover
+- BEP 23 compact peer lists
+- IPv4 and IPv6 peer connections
+- Standard TCP peer handshakes and piece/block transfer
+- Piece SHA-1 verification
+- Resuming complete pieces already present on disk
+- Download/upload statistics and session events
+
+## Not currently supported
+
+- Magnet links and DHT
+- Peer exchange or local peer discovery
+- Incoming peer connections
+- Protocol encryption
+- Upload/seeding support
+- Optional peer extensions
+- Rarest-first piece selection
+- A graphical interface
+- Selecting individual files in a multi-file torrent
+
+The terminal app handles one torrent and writes downloaded files to the current directory.
 
 ## Build
 
-Install Conan 2 and CMake 3.15 or newer, then install the project dependencies and configure/build with CMake:
+Requires CMake 3.15+, Conan 2, and a C++20 compiler.
 
 ```sh
 conan profile detect --force
@@ -14,28 +41,28 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-For a Debug build, use a separate build directory and matching Conan profile:
+For a Debug build, use `build-debug` and `-s:h build_type=Debug` in the Conan command.
+On Windows Debug builds, also use `-s:h compiler.runtime_type=Debug`.
+
+The project builds the `tortoise` library and `tortoise_app` executable by default.
+Use `-DTORTOISE_BUILD_APP=OFF` or `-DTORTOISE_BUILD_TESTS=OFF` to disable either.
+
+## Run
 
 ```sh
-conan install . --output-folder=build-debug --build=missing -s:h compiler.cppstd=20 -s:h build_type=Debug
-cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug -DCMAKE_TOOLCHAIN_FILE=build-debug/conan_toolchain.cmake
-cmake --build build-debug
-ctest --test-dir build-debug --output-on-failure
+./build/tortoise_app/tortoise_app path/to/file.torrent
 ```
 
-On Windows, set the Conan host profile to C++20. For a Windows Debug build, also select the Debug build type and MSVC runtime:
+Progress is displayed in the terminal. Detailed logs are written to `tortoise.log`.
 
-```powershell
-conan install . --output-folder=build-debug --build=missing -s:h compiler.cppstd=20 -s:h build_type=Debug -s:h compiler.runtime_type=Debug
-cmake -S . -B build-debug -DCMAKE_TOOLCHAIN_FILE=build-debug/conan_toolchain.cmake
-cmake --build build-debug --config Debug
-ctest --test-dir build-debug -C Debug --output-on-failure
-```
+![app](app.png)
 
-## Supported extensions
+## Library
 
-| BEP | Title                       
-|-----|-----------------------------
-|12   | Multitracker Metadata Extension
-|15   | UDP Tracker Protocol
-|23   | Tracker Returns Compact Peer Lists
+Public headers are under `include/tortoise/`. The main API is:
+
+- `Session`: manage torrents and process events
+- `LoadTorrent`: load metadata from a file or stream
+- `TorrentParameters`: configure the save path and peer limits
+- `TorrentHandle`: start or stop a torrent and read state/statistics
+- `event::*`: torrent, peer, and piece callbacks
