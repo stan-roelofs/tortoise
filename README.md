@@ -14,6 +14,12 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
+For Windows, set the Conan host profile to C++20 when installing dependencies:
+
+```powershell
+conan install . --output-folder=build --build=missing -s:h compiler.cppstd=20
+```
+
 ## Supported extensions
 
 | BEP | Title                       
