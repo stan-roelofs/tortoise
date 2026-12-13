@@ -4,7 +4,7 @@ A BitTorrent client 🐢
 
 ## Build
 
-Install Conan 2, then install the project dependencies and configure/build with CMake:
+Install Conan 2 and CMake 3.15 or newer, then install the project dependencies and configure/build with CMake:
 
 ```sh
 conan profile detect --force
