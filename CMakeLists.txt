@@ -1,8 +1,9 @@
-cmake_minimum_required(VERSION 3.11)
-set(CMAKE_CXX_STANDARD 20)
+cmake_minimum_required(VERSION 3.15)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 project(Tortoise VERSION 1.0.0 LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 configure_file(cmake/version.hpp.in ${CMAKE_CURRENT_SOURCE_DIR}/include/tortoise/version.hpp)
 
 option(TORTOISE_BUILD_APP "Build application" ON)
@@ -81,14 +82,11 @@ set(THREADS_PREFER_PTHREAD_FLAG TRUE)
 find_package(Threads REQUIRED)
 target_link_libraries(tortoise PRIVATE Threads::Threads)
 
-find_package(OpenSSL)
-if (OpenSSL_FOUND)
-  message(STATUS "Found OpenSSL: ${OPENSSL_VERSION}")
-  target_link_libraries(tortoise PRIVATE OpenSSL::SSL)
-  target_compile_definitions(tortoise PRIVATE TORTOISE_OPENSSL_SUPPORT)
-else()
-  message(WARNING "OpenSSL not found")
-endif()
+find_package(httplib CONFIG REQUIRED)
+target_link_libraries(tortoise PRIVATE httplib::httplib)
+
+find_package(OpenSSL REQUIRED)
+target_link_libraries(tortoise PRIVATE OpenSSL::SSL OpenSSL::Crypto)
 
 if (WIN32)
   target_link_libraries(tortoise PRIVATE ws2_32)
@@ -101,17 +99,11 @@ else()
   target_compile_options(tortoise PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endif()
 
-target_include_directories(tortoise 
-PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
-PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/external
-)
+target_include_directories(tortoise PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 if(TORTOISE_BUILD_TESTS)
   enable_testing()
-  set(INSTALL_GTEST, OFF)
-  # For Windows: Prevent overriding the parent project's compiler/linker settings
-  set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
-  add_subdirectory(external/googletest)
+  find_package(GTest CONFIG REQUIRED)
   add_subdirectory(tests)
 endif()
 

@@ -1,9 +1,10 @@
-cmake_minimum_required(VERSION 3.11)
-set(CMAKE_CXX_STANDARD 20)
+cmake_minimum_required(VERSION 3.15)
 
 option(DEVELOPMENT_BUILD "Build development version" OFF)
  
 project(tortoise)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(HEADERS
   app.hpp
