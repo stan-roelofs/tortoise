@@ -1,5 +1,7 @@
 set(SOURCES
     src/test_bencode.cpp
+    src/test_bitfield.cpp
+    src/test_hash.cpp
     src/test_ip_address.cpp
     src/test_metainfo.cpp
     src/test_message_queue.cpp

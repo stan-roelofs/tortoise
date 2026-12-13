@@ -43,5 +43,51 @@ TEST(MessageQueue, DispatchesOnlySubscribedMessageTypes) {
 
   queue.RemoveListener(&listener);
 }
+
+TEST(MessageQueue, ListenerReceivesAllMessageTypesByDefault) {
+  torrent::MessageQueue queue;
+  TestListener listener;
+  queue.AddListener(&listener);
+
+  queue.Push(torrent::HavePiece{7});
+  queue.Push(torrent::PieceWritten{11});
+  queue.Push(torrent::FilesPrepared{});
+  queue.Process();
+
+  EXPECT_EQ(listener.have_piece, 7);
+  EXPECT_EQ(listener.piece_written, 11);
+  EXPECT_TRUE(listener.files_prepared);
+}
+
+TEST(MessageQueue, GloballyDisabledMessageTypesAreDropped) {
+  torrent::MessageQueue queue;
+  TestListener listener;
+  queue.AddListener(&listener);
+  queue.EnableMessageType(torrent::Message::Type::HavePiece, false);
+
+  queue.Push(torrent::HavePiece{7});
+  queue.Process();
+  EXPECT_EQ(listener.have_piece, 0);
+
+  queue.EnableMessageType(torrent::Message::Type::HavePiece, true);
+  queue.Push(torrent::HavePiece{11});
+  queue.Process();
+  EXPECT_EQ(listener.have_piece, 11);
+}
+
+TEST(MessageQueue, RemovedListenerDoesNotReceiveFurtherMessages) {
+  torrent::MessageQueue queue;
+  TestListener listener;
+  queue.AddListener(&listener);
+
+  queue.Push(torrent::HavePiece{7});
+  queue.Process();
+  queue.RemoveListener(&listener);
+
+  queue.Push(torrent::HavePiece{11});
+  queue.Process();
+
+  EXPECT_EQ(listener.have_piece, 7);
+}
 } // namespace
 } // namespace tortoise
