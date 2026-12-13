@@ -1,0 +1,11 @@
+[requires]
+cpp-httplib/0.65.0
+gtest/1.18.0
+openssl/3.6.5
+
+[generators]
+CMakeDeps
+CMakeToolchain
+
+[options]
+cpp-httplib/*:with_openssl=True

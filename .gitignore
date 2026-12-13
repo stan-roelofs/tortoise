@@ -35,3 +35,4 @@
 build*/
 todo
 include/tortoise/version.hpp
+CMakeUserPresets.json
