@@ -1,5 +1,6 @@
 #include <tortoise/session.hpp>
 
+#include <algorithm>
 #include <filesystem>
 
 #include "torrent/torrent_impl.hpp"
