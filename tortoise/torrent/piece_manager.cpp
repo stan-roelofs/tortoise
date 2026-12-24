@@ -22,18 +22,20 @@ PieceManager::PieceManager(torrent::MessageQueue &message_queue, std::shared_ptr
                            const std::filesystem::path &save_path)
     : message_queue_(message_queue), metainfo_(std::move(metainfo)), pieces_requested_(0), endgame_mode_(false), next_handle_(1),
       bitfield_(static_cast<std::uint32_t>(metainfo_->pieces.size())), piece_writer_(message_queue_, metainfo_, save_path, bitfield_) {
-  std::size_t total_length = 0;
+  std::uint64_t total_length = 0;
   for (const auto &file : metainfo_->files)
     total_length += file.length;
 
   pieces_.reserve(metainfo_->pieces.size());
 
+  std::uint64_t remaining_length = total_length;
   // Every piece is of equal length except possibly the last
-  for (std::size_t i = 0; i < metainfo_->pieces.size() - 1; ++i)
+  for (std::size_t i = 0; i < metainfo_->pieces.size() - 1; ++i) {
     pieces_.emplace_back(static_cast<std::uint32_t>(i), metainfo_->piece_length);
+    remaining_length -= metainfo_->piece_length;
+  }
 
-  pieces_.emplace_back(static_cast<std::uint32_t>(metainfo_->pieces.size() - 1),
-                       static_cast<std::uint32_t>(total_length % metainfo_->piece_length));
+  pieces_.emplace_back(static_cast<std::uint32_t>(metainfo_->pieces.size() - 1), static_cast<std::uint32_t>(remaining_length));
 
   for (std::size_t i = 0; i < pieces_.size(); ++i) {
     auto &piece = pieces_.at(i);
