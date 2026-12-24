@@ -46,7 +46,12 @@ unsigned GetConsoleWidth() {
   return 160; // TODO: Implement a proper way to get the console width on different platforms.
 }
 
-void HideConsoleCursor() { std::cout << "\033[?25l" << std::flush; }
+void HideConsoleCursor(bool hide) {
+  if (hide)
+    std::cout << "\033[?25l" << std::flush;
+  else
+    std::cout << "\033[?25h" << std::flush;
+}
 
 std::string GetDownloadRate(const tortoise::TorrentHandle &handle) {
   const char *units[] = {"B", "KB", "MB", "GB", "TB"};
@@ -201,7 +206,7 @@ int Application::Run() {
   std::signal(SIGABRT, SignalHandler);
 
   running_ = true;
-  HideConsoleCursor();
+  HideConsoleCursor(true);
   const auto name = handle_.GetMetainfo()->name.substr(0, 20);
   while (running_) {
     session_->HandleEvents();
@@ -216,6 +221,7 @@ int Application::Run() {
 
     std::this_thread::sleep_for(std::chrono::seconds(1));
   }
+  HideConsoleCursor(false);
 
   return EXIT_SUCCESS;
 }
