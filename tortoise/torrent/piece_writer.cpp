@@ -195,6 +195,21 @@ bool PieceWriter::PrepareFileStreams(const std::stop_token &stop_token) {
   assert(files_.empty());
   files_.reserve(metainfo_->files.size());
 
+  // Check disk space
+  std::uint64_t total_size = 0;
+  for (const auto &file : metainfo_->files)
+    total_size += file.length;
+  std::error_code ec;
+  const auto space_info = std::filesystem::space(output_path_, ec);
+  if (ec) {
+    Error(std::format("Checking disk space failed: {}", ec.message()));
+    return false;
+  }
+  if (space_info.available < total_size) {
+    Error(std::format("Not enough disk space available. Required: {}, Available: {}", total_size, space_info.available));
+    return false;
+  }
+
   // Prepare files/directories
   for (const auto &file : metainfo_->files) {
     if (!CreateDirectories(file.path)) {
