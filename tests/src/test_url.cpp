@@ -43,3 +43,10 @@ TEST(URL, to_string) {
 
   EXPECT_EQ(parsed_url.ToString(), url);
 }
+
+TEST(URL, to_string_no_path) {
+  const std::string url = "http://www.example.com:8080/path/to/file";
+  const tortoise::network::URL parsed_url(url);
+
+  EXPECT_EQ(parsed_url.ToString(false), "http://www.example.com:8080");
+}

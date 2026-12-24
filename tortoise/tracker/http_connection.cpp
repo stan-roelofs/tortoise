@@ -157,6 +157,7 @@ std::optional<tortoise::tracker::AnnounceResponse> ParseAnnounceResponse(const s
   if (tracker_id != dict.end())
     response.tracker_id = Get<string_t>(*tracker_id->second);
 
+  // Optional field: complete
   const auto complete_data = dict.find("complete");
   if (complete_data != dict.end()) {
     integer_t complete = Get<integer_t>(*complete_data->second);
@@ -167,10 +168,10 @@ std::optional<tortoise::tracker::AnnounceResponse> ParseAnnounceResponse(const s
 
     response.complete = complete;
   } else {
-    LOG_ERROR("HTTPTrackerConnection", "Complete not found");
-    return {};
+    LOG_DEBUG("HTTPTrackerConnection", "Complete not found");
   }
 
+  // Optional field: incomplete
   const auto incomplete_data = dict.find("incomplete");
   if (incomplete_data != dict.end()) {
     integer_t incomplete = Get<integer_t>(*incomplete_data->second);
@@ -181,8 +182,7 @@ std::optional<tortoise::tracker::AnnounceResponse> ParseAnnounceResponse(const s
 
     response.incomplete = incomplete;
   } else {
-    LOG_ERROR("HTTPTrackerConnection", "Incomplete not found");
-    return {};
+    LOG_DEBUG("HTTPTrackerConnection", "Incomplete not found");
   }
 
   if (dict.find("peers") != dict.end()) {
@@ -262,7 +262,7 @@ std::optional<tortoise::tracker::AnnounceResponse> ParseAnnounceResponse(const s
 
 namespace tortoise {
 namespace tracker {
-HTTPConnection::HTTPConnection(const network::URL &url) : url_(url), client_(std::make_unique<httplib::Client>(url.GetHost())) {
+HTTPConnection::HTTPConnection(const network::URL &url) : url_(url), client_(std::make_unique<httplib::Client>(url.ToString(false))) {
   client_->set_follow_location(true);
   client_->set_connection_timeout(5, 0); // 5 seconds
   client_->set_max_timeout(5000);
@@ -276,9 +276,11 @@ void HTTPConnection::Cancel() {
 }
 
 std::optional<AnnounceResponse> HTTPConnection::Announce(std::shared_ptr<const AnnounceParameters> parameters) {
-  LOG_INFO("tracker::HTTPConnection", std::format("Announce ({})", url_.ToString()));
+  const auto request = CreateRequest(url_, *parameters);
 
-  const auto res = client_->Get(CreateRequest(url_, *parameters));
+  LOG_INFO("HTTPTrackerConnection", std::format("Announcing to {}{}", url_.ToString(false), request));
+
+  const auto res = client_->Get(request);
   if (!res) {
     LOG_ERROR("network error: {}", httplib::to_string(res.error()));
     return {};

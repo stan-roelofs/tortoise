@@ -33,8 +33,10 @@ public:
   //! \returns The path of the URL, e.g. "/announce".
   const std::string &GetPath() const;
 
-  //! \returns The URL as a string
-  std::string ToString() const;
+  /*! \returns The URL as a string
+   *  \param include_path Whether to include the path in the URL. Defaults to true.
+   */
+  std::string ToString(bool include_path = true) const;
 
   bool operator==(const URL &other) const;
   bool operator!=(const URL &other) const;

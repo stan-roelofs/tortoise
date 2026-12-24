@@ -35,11 +35,11 @@ const std::string &URL::GetPort() const { return port_; }
 
 const std::string &URL::GetPath() const { return path_; }
 
-std::string URL::ToString() const {
+std::string URL::ToString(bool include_path) const {
   std::string url = protocol_ + "://" + host_;
   if (!port_.empty())
     url += ":" + port_;
-  if (!path_.empty())
+  if (include_path && !path_.empty())
     url += path_;
   return url;
 }
